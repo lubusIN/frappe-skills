@@ -1,0 +1,83 @@
+# Frappe App Shells & Layout Patterns
+
+Standard layout patterns derived from official Frappe apps (CRM, Helpdesk,
+HRMS), updated to use **Frappe UI semantic tokens** (`bg-surface-*`,
+`text-ink-*`, `border-outline-*`) and **Lucide icons** (`lucide-*`).
+
+---
+
+## 1. Standard App Shell (Sidebar + Header + Content)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Sidebar          │ Header (Breadcrumbs, Search, Primary CTA)│
+│                  ├──────────────────────┬───────────────────┤
+│ - App header     │ List / Main View     │ Detail Panel      │
+│ - Nav links      │                      │ (optional split)  │
+│ - Views/Filters  │                      │                   │
+│ - User/Theme     │                      │                   │
+└──────────────────┴──────────────────────┴───────────────────┘
+```
+
+```vue
+<template>
+  <div class="flex h-screen bg-surface-white text-ink-gray-9">
+    <aside class="w-56 shrink-0 border-r border-outline-gray-1 bg-surface-gray-1 flex flex-col">
+      <div class="px-3 py-3 border-b border-outline-gray-1 flex items-center justify-between">
+        <span class="text-sm font-semibold text-ink-gray-9">My App</span>
+      </div>
+
+      <nav class="flex-1 p-2 space-y-0.5 overflow-y-auto">
+        <Button
+          v-for="item in navItems"
+          :key="item.name"
+          variant="ghost"
+          class="w-full justify-start"
+          :icon-left="item.icon"
+          @click="navigate(item.route)"
+        >
+          {{ item.label }}
+        </Button>
+      </nav>
+    </aside>
+
+    <main class="flex-1 flex flex-col min-w-0 bg-surface-white">
+      <header class="h-12 px-5 border-b border-outline-gray-1 flex items-center justify-between gap-4">
+        <Breadcrumbs :items="breadcrumbs" />
+        <div class="flex items-center gap-2">
+          <Button variant="solid" icon-left="lucide-plus" @click="openCreate">
+            New Record
+          </Button>
+        </div>
+      </header>
+
+      <div class="flex-1 flex min-h-0">
+        <section :class="selectedDoc ? 'w-1/2 border-r border-outline-gray-1' : 'w-full'" class="overflow-y-auto p-5">
+          <slot name="list" />
+        </section>
+        <section v-if="selectedDoc" class="w-1/2 overflow-y-auto p-5 bg-surface-gray-1">
+          <slot name="detail" />
+        </section>
+      </div>
+    </main>
+  </div>
+</template>
+```
+
+---
+
+## 2. List + Filter + Action Bar Pattern
+
+- **One primary action:** Keep a single `variant="solid"` button in the top-right header; place secondary actions in `Dropdown` or `variant="subtle"` buttons.
+- **Lane alignment:** Give leading icons, status `Badge`s, and trailing action buttons fixed-width `shrink-0` slots so rows align vertically across 3+ items.
+- **All 4 data states:** Always render `<LoadingIndicator />`, `<ErrorMessage />`, a clear empty state with a primary CTA, and the populated `<ListView />`.
+
+---
+
+## 3. Detail Panel & Activity Feed Pattern
+
+- **Surfaces over boxes:** Use whitespace (`gap-4`, `p-5`) and subtle `border-outline-gray-1` dividers rather than nesting bordered cards inside bordered cards.
+- **Header + Metadata + Tabs:**
+  - Top row: Title, status `Badge`, and primary action / `Dropdown`.
+  - Secondary row: Compact key-value metadata (`text-ink-gray-5` labels, `text-ink-gray-8` values).
+  - Body: `Tabs` (`Details`, `Activity`, `Files`) to avoid long scrolling walls.
