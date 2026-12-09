@@ -19,7 +19,7 @@ your current review stage.
 ### Complexity
 - [ ] No functions exceeding 10 branches of cyclomatic complexity
 - [ ] No oversized modules handling too many concerns
-- [ ] No unnecessary wrapper functions
+- [ ] No pass-through wrappers adding indirection without domain value
 
 ### Frontend
 - [ ] frappe-ui components used for standard interface elements
@@ -55,13 +55,20 @@ your current review stage.
 - [ ] Backward compatibility preserved
 
 ### Security
+- [ ] Every `@frappe.whitelist()` endpoint enforces auth, roles, and record permissions (no IDOR)
+- [ ] `/api/resource/<DocType>` cannot bypass `services/` auth (checks live in controller hooks or DocPerms restricted)
+- [ ] No `frappe.get_all()` / `db.get_value()` data leaks in whitelisted APIs (use `get_list` or `has_permission`)
+- [ ] `ignore_permissions=True` / `ignore_mandatory=True` guarded by server-side authorization
+- [ ] `allow_guest=True`, `www/` routes, and `login_as()` flows validated, 2FA-safe, rate-limited, and leak-free
+- [ ] State-changing `@frappe.whitelist()` endpoints enforce `POST` (`methods=["POST"]`); no CSRF bypasses
+- [ ] Webhooks verify HMAC with `hmac.compare_digest`; outbound HTTP blocks SSRF (private/link-local IPs)
+- [ ] `File` attachments validate source ownership and `is_private` (no `attached_to_*` hijacking)
+- [ ] No `Custom DocPerm` / installer grants on sensitive core DocTypes (`Email Template`, `Email Account`, `Property Setter`)
+- [ ] Tree/folder moves check target parent permissions; unshare/revocation invalidates active links/tokens
 - [ ] No string-interpolated SQL (use `frappe.qb` or parameterised queries)
-- [ ] `@frappe.whitelist` methods validate input types at entry
-- [ ] `allow_guest=True` justified and minimally scoped
-- [ ] No `eval`/`exec` usage
-- [ ] Secrets stored in password fields, never in plain text
-- [ ] No user input injected into DOM without escaping
-- [ ] File paths validated against traversal attacks
+- [ ] Input types validated with `isinstance()` at trust boundaries (no ORM filter injection)
+- [ ] No `eval`/`exec` usage; file paths validated against traversal
+- [ ] Secrets and tokens stored hashed or in `Password` fields, never plain `Data` or hardcoded
 
 ### Performance
 - [ ] No database calls inside loops (N+1 query pattern)
@@ -72,6 +79,8 @@ your current review stage.
 
 ### Concurrency
 - [ ] No check-then-act patterns without locking
+- [ ] Background jobs from doc hooks use `enqueue_after_commit=True`
+- [ ] No `frappe.cache().flushall()` or direct `frappe.db` proxy reassignment
 - [ ] Shared mutable state protected or eliminated
 - [ ] Uniqueness constraints enforced at database level
 
@@ -112,22 +121,22 @@ your current review stage.
 ## Stage 3 — Strict Validation
 
 ### Static analysis
-- [ ] Ruff passes with no errors
+- [ ] Ruff passes with no errors (`ruff check .` & `ruff format --check .`)
 - [ ] Pre-commit hooks pass on all files
-- [ ] Semgrep reports no security findings
-- [ ] pip-audit shows no HIGH/CRITICAL vulnerabilities
+- [ ] Frappe Semgrep rules (`frappe/semgrep-rules`) report no findings
+- [ ] Scoped `pip-audit` shows no HIGH/CRITICAL vulnerabilities in app `pyproject.toml`
 
 ### Compatibility
-- [ ] `requires-python` in pyproject.toml is correct
-- [ ] Node version compatibility verified
+- [ ] `requires-python` in `pyproject.toml` is correct
+- [ ] Node version compatibility verified in CI workflows (not `package.json`)
 - [ ] MariaDB syntax compatible with minimum supported version
 - [ ] Frappe APIs used are available in target version
 - [ ] Redis commands available in minimum supported version
 
 ### Infrastructure
-- [ ] pyproject.toml metadata and dependencies correct
-- [ ] hooks.py references existing functions
-- [ ] CI workflows syntactically valid and version matrix correct
+- [ ] `pyproject.toml` metadata, `[tool.bench.frappe-dependencies]`, and deps correct
+- [ ] `hooks.py` references existing functions (and does not list `frappe` in `required_apps`)
+- [ ] CI workflows (`.github/workflows/`) valid and aligned with local linters/tests
 
 ### Tests
 - [ ] All unit tests pass

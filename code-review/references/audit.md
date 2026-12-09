@@ -35,14 +35,15 @@ maintenance cost, or masks real bugs.
 
 - **Stale tests** — tests that pass but no longer exercise the code they were
   written for. They provide false confidence.
-- **Unnecessary wrappers** — functions that delegate to a single call without
-  adding value. They obscure the actual operation.
+- **Pass-through wrappers** — functions that forward arguments to a single call
+  without adding validation, defaults, or domain clarity. (Do not flag small
+  helpers that genuinely deduplicate logic or improve readability.)
 - **Complexity hotspots** — functions with high cyclomatic complexity, deeply
-  nested conditionals, or excessive branching. Flag anything over 10 branches
+  nested conditionals, or excessive branching. Flag functions with 10+ branches
   for potential decomposition.
-- **Oversized modules** — files that handle too many concerns. If a module
+- **Oversized modules** — files that mix unrelated concerns. If a module
   requires scrolling through hundreds of lines to understand its purpose,
-  it likely needs splitting.
+  split it along clear domain boundaries.
 
 ---
 

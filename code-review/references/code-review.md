@@ -1,12 +1,23 @@
 # Stage 2 — Code Review
 
-A deep structural review across ten dimensions. Work through them in order —
-the sequence reflects how expensive each class of defect is to fix after it
-ships. Spend the most attention on correctness and security; those two
+A deep structural and security review across ten dimensions. Work through them
+in order — the sequence reflects how expensive each class of defect is to fix
+after it ships. Spend the most attention on correctness and security; those two
 categories account for the majority of critical production incidents.
 
-For every finding, explain *why* it matters: what breaks, for whom, and under
-what conditions.
+## How to Approach the Review
+
+- **Understand the architecture first:** When performing a full-app or security
+  review, map the app before judging individual files: `hooks.py` (doc events,
+  overrides, scheduler, permissions), `api/` and `@frappe.whitelist()` modules,
+  `doctype/` controllers, `www/` portal routes, `patches.txt`, `pyproject.toml`,
+  and frontend routes. Trace how user input enters and where permissions are
+  enforced.
+- **Verify every finding:** Confirm the exact `file:line`, inspect callers and
+  permission checks, and trace the concrete failure or exploit path. Never
+  report guessed issues or unverified symbols.
+- **Explain *why* it matters:** Every finding must state what breaks, for whom,
+  and under what conditions, followed by a concrete fix.
 
 ---
 
@@ -88,6 +99,10 @@ Preventing a vulnerability is far less expensive than remediating one. Review
 security-sensitive code (authentication, authorisation, permissions, user
 management, data access) with heightened scrutiny.
 
+→ For full attack-surface mapping, exposed API scopes, and framework permission
+refutation rules, consult [security-playbook.md](security-playbook.md) and
+[framework-guards.md](framework-guards.md).
+
 ### SQL and injection
 
 - **Never construct SQL through string concatenation or f-strings.** Use the
@@ -102,22 +117,46 @@ management, data access) with heightened scrutiny.
   or tokens. Validate input types with explicit `isinstance()` checks at
   every trust boundary.
 
-### Whitelisted methods
+### Whitelisted methods and exposed REST APIs
 
-- Every `@frappe.whitelist()` method is a public API endpoint. Audit each
-  one for type validation, permission checks, and rate limiting.
-- Verify that the method does not accept arbitrary method paths, class names,
-  or code strings from the client.
-- Check whether the method should be restricted to specific roles rather
-  than being accessible to all logged-in users.
+- **Every `@frappe.whitelist()` method is a public HTTP endpoint** (`/api/method/...`).
+  Audit every endpoint for authentication, role restrictions, record-level
+  permissions, and input type validation.
+- **IDOR (Insecure Direct Object Reference):** If an endpoint accepts a
+  `docname`, `name`, `user`, or parent reference, verify that it explicitly
+  checks `frappe.has_permission(doctype, ptype, docname)` or record ownership
+  before reading or mutating data.
+- **Permission-bypassing ORM calls:** `frappe.get_all()`, `frappe.db.get_all()`,
+  and `frappe.db.get_value()` **ignore user permissions by default**. Never
+  return their results from a whitelisted API without explicit permission
+  checks or `frappe.get_list()` (which enforces DocType/User Permissions).
+- **`ignore_permissions=True` and `ignore_mandatory=True`:** Flag any call
+  reachable from a user-facing endpoint or form action unless the server has
+  already verified the caller's authorization for that specific operation.
+- **Role scoping:** Check whether the method should be restricted with
+  `frappe.only_for(...)` or `has_permission` rather than being open to every
+  logged-in user (including Website Users).
+- **Dynamic dispatch:** Never accept arbitrary dotted method paths, class
+  names, DocType names without an allowlist, or code strings from the client.
 
-### Guest access
+### Guest access and `www/` routes
 
-- `allow_guest=True` exposes a method to unauthenticated users. This is
-  rarely appropriate and never a shortcut around proper authentication.
-- When guest access is genuinely required (public forms, webhooks),
-  verify that the method does not read or write sensitive data and that
-  it has appropriate rate limiting.
+- `allow_guest=True` exposes a method to unauthenticated traffic. This is rarely
+  appropriate and never a shortcut around proper authentication.
+- For `allow_guest=True` endpoints, webhooks, and `www/` portal `.py`
+  controllers, verify:
+  - Explicit role/session checks on authenticated portal pages (`frappe.session.user == "Guest"` redirect or throw)
+  - Strict input validation (`isinstance()` checks, schema/allowlist validation)
+  - Rate limiting (`@frappe.rate_limit(...)`) or webhook signature verification
+  - Zero leakage of PII, internal IDs, or stack traces
+
+### Secrets and sensitive data
+
+- Store API keys, tokens, and credentials in `Password` fields (retrieved via
+  `get_password()`), never in plain `Data` fields, `site_config` committed to
+  git, or hardcoded constants.
+- Never return secrets, tokens, or password hashes in API responses, error
+  messages, or logs.
 
 ### Path traversal
 
@@ -230,6 +269,16 @@ inherently racy.
 **Transactional integrity** — operations that must succeed or fail as
 a unit should be within a single transaction. Verify that nothing
 commits or rolls back in the middle of such a unit.
+
+**Background job commit races** — enqueuing `frappe.enqueue(...)` inside a
+DocType hook (`validate`, `on_update`, `on_submit`) without
+`enqueue_after_commit=True` causes the worker to read stale or missing
+database rows before the request transaction commits.
+
+**Site-wide cache & proxy hazards** — never call `frappe.cache().flushall()`
+(it wipes Redis across every site on the bench; use `flushdb()` or scoped key
+deletion), and never reassign `frappe.db = ...` proxy objects directly (use
+`frappe.local.db` if rebinding).
 
 ### Preferred approaches
 
@@ -469,3 +518,18 @@ and logged at `DEBUG` level are effectively invisible.
 - Error messages that say "An error occurred" without specifics
 - Catching exceptions only to re-raise the same exception without
   additional context
+
+---
+
+## Reporting Format
+
+Structure Stage 2 output so every issue is easy to triage and fix immediately:
+
+1. **Walkthrough Summary** — scope reviewed, key entry points/modules touched,
+   and overall risk level.
+2. **Findings by Severity** — group under **Critical**, **Major**, **Minor**,
+   and **Nitpick**.
+3. **Per-Finding Structure:**
+   - **Location:** exact `file_path:line`
+   - **Issue & Impact:** what breaks or can be exploited, and under what conditions
+   - **Suggested Fix:** concrete replacement code or diff ready to apply

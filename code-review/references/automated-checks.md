@@ -51,20 +51,28 @@ Run the full suite:
 pre-commit run --all-files
 ```
 
-### Semgrep
+### Semgrep (Frappe Rules + Security)
 
-Use Semgrep for security-focused pattern matching. Key rules to enforce:
+Use Semgrep with Frappe's official ruleset (`frappe/semgrep-rules`) rather than
+generic `--config auto` alone, so framework-specific footguns are caught
+alongside security patterns:
 
-- No string-interpolated SQL (`f"SELECT ... {variable}"`)
-- No `eval()` or `exec()` calls outside sanctioned modules
-- No `allow_guest=True` without explicit justification
-- No secrets in source code
+- Missing `enqueue_after_commit=True` when enqueuing jobs from document hooks
+- Site-wide `frappe.cache().flushall()` instead of `flushdb()`
+- Direct proxy overrides (`frappe.db = ...` instead of `frappe.local.db`)
+- `frappe.db.get_value()` on Single DocTypes instead of `get_single_value()`
+- Inline `frappe.utils.debounce(...)(...)` calls in JavaScript
+- String-interpolated SQL, `eval()`/`exec()`, `allow_guest=True`, and secrets
 
 ```bash
-semgrep --config auto .
+# Clone Frappe's official Semgrep rules (if not already cached)
+git clone --depth 1 https://github.com/frappe/semgrep-rules.git /tmp/frappe-semgrep-rules
+
+# Run against the app
+semgrep --config /tmp/frappe-semgrep-rules/rules .
 ```
 
-> **IMPORTANT FOR AI:** If `semgrep` is not installed in the local environment, DO NOT skip this scan. You must pause the review and explicitly ask the user to install it (e.g., `pip install semgrep`) before proceeding.
+> **IMPORTANT FOR AI:** If `semgrep` is not installed in the local environment, DO NOT skip this scan. Pause the review and explicitly ask the user to install it (e.g., `pip install semgrep`) before proceeding.
 
 ### pip-audit
 
@@ -140,10 +148,19 @@ version-specific APIs.
 
 ### Workflows
 
-- CI workflow files (`.github/workflows/`) are syntactically valid
-- Test jobs run against the correct matrix of versions
-- Deployment workflows have appropriate environment protections
+Check `.github/workflows/*.yml` whenever workflows, dependencies, or tooling
+configs change so GitHub Actions do not fail after merge:
+
+- Workflow YAML is syntactically valid and triggers on the intended branches
+- Python and Node.js version matrices match what the app and frontend build
+  tooling (Vite/esbuild) actually require (do **not** require `engines` in
+  `package.json` — manage Node versions in CI workflows)
+- Linter and test jobs (`ruff check .`, `ruff format --check .`, `semgrep`,
+  `bench run-tests`) align with local `.pre-commit-config.yaml` and
+  `pyproject.toml`
 - No hardcoded secrets in workflow files (use repository secrets)
+- Third-party actions use pinned major/commit versions and up-to-date setup
+  steps (`actions/checkout`, `actions/setup-python`, `actions/setup-node`)
 
 ### Dependency Definitions
 
