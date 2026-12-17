@@ -77,7 +77,8 @@ my_app/
 │   └── translations/
 │       ├── en.csv
 │       └── fr.csv
-├── setup.py
+├── pyproject.toml            # Dependencies ([tool.bench.frappe-dependencies]), Ruff config
+├── .pre-commit-config.yaml   # Ruff + Semgrep pre-commit hooks
 └── README.md
 ```
 
@@ -91,6 +92,8 @@ Use the mini-app-template in `assets/mini-app-template/` as a starting scaffold.
 app_name = "my_app"
 app_title = "My App"
 app_publisher = "My Company"
+# Note: do NOT list "frappe" in required_apps; declare Frappe version constraints
+# in pyproject.toml under [tool.bench.frappe-dependencies].
 
 # DocType lifecycle events
 doc_events = {
@@ -140,9 +143,15 @@ doctype_list_js = {
 # }
 ```
 
-### 3) Implement service layer
+### 3) Implement service layer & modern Frappe practices
 
-Keep DocType controllers thin — delegate business logic to services:
+Keep DocType controllers thin — delegate business logic to services, and follow
+modern Frappe v15/v16 patterns:
+
+- **Background jobs from hooks:** Always pass `enqueue_after_commit=True` when calling `frappe.enqueue(...)` from DocType hooks so workers never read uncommitted DB state.
+- **Queries:** Prefer `frappe.qb` (and `get_query(..., ignore_permissions=False)` for user-facing reads) over raw `frappe.db.sql`.
+- **Single DocTypes:** Use `frappe.get_single_value()` / `frappe.db.set_single_value()`.
+- **Tooling:** Use `pyproject.toml` as the single source of truth (no legacy `setup.py` / `requirements.txt`), with Ruff and `frappe/semgrep-rules` in CI/pre-commit.
 
 ```python
 # my_app/services/billing.py
@@ -284,7 +293,7 @@ else:
 - For web forms → `web-forms`
 - For testing → `testing`
 - For enterprise architecture → `enterprise-patterns`
-- For Docker/FM environments → `frappe-manager`
+- For code review & security audits → `code-review`
 
 ## References
 
@@ -300,7 +309,7 @@ else:
 ## Guardrails
 
 - **Use Frappe UI for custom frontends**: Never use vanilla JS, jQuery, or custom frameworks. Frappe UI (Vue 3 + TailwindCSS) is the ecosystem standard. See `frontend-development` for setup.
-- **Follow CRM/Helpdesk patterns for CRUD apps**: Follow `ui-patterns` skill for app shell, navigation, list views, and form layouts derived from official Frappe apps.
+- **Follow CRM/Helpdesk patterns for CRUD apps**: Follow `frontend-development` (`references/app-shells.md` and `references/ui-design-rules.md`) for app shells, navigation, list views, and form layouts derived from official Frappe apps.
 - **Follow naming conventions**: App name must be lowercase with underscores, valid Python identifier
 - **Use hooks.py for integrations**: Never monkey-patch; use doc_events, scheduler_events, boot_session hooks
 - **Keep hooks.py clean**: Only configuration, no logic; import from modules

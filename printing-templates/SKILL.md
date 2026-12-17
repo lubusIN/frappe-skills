@@ -108,9 +108,13 @@ Create via awesomebar → "New Print Format":
     order_by='creation desc',
     page_length=5) %}
 
-{# Permission-aware list query #}
+{# Permission-aware list query (prefer for user-scoped data) #}
 {% set my_tasks = frappe.get_list('Task',
     filters={'owner': frappe.session.user}) %}
+
+{# Security note: Never render untrusted user input with `| safe`.
+   Restrict `Email Template` write access to trusted admins, since Jinja
+   safe globals expose `frappe.db.sql` / `frappe.get_all`. #}
 
 {# Single value lookup #}
 {% set company_abbr = frappe.db.get_value('Company', doc.company, 'abbr') %}

@@ -113,11 +113,16 @@ class MyDocType(Document):
 
 Options: `field:fieldname`, `naming_series:`, `hash`, `format:PREFIX-{####}`
 
-### 6) Configure permissions
+### 6) Configure permissions & controller guards
 
 Set in DocType → Permissions tab:
 - Role + Read/Write/Create/Delete/Submit/Cancel
 - User permissions for row-level filtering
+
+**Critical Frappe permission rules:**
+- **Never rely solely on `services/` or `api/` checks:** If a DocType grants `create`/`write`/`read` DocPerms to non-admin roles, callers can hit `/api/resource/<DocType>` directly. Enforce authorization in `before_insert` / `validate` / `has_permission` or restrict DocPerms.
+- **`has_permission` hooks must return `True` or `False`:** Frappe treats `None` as a denial — always return `True` explicitly for users the hook does not restrict.
+- **Background jobs from hooks:** Pass `enqueue_after_commit=True` when calling `frappe.enqueue()` inside `validate`, `on_update`, or `on_submit`.
 
 ### 7) Add workflow (if needed)
 

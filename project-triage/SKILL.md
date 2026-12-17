@@ -12,7 +12,7 @@ Quickly analyze a Frappe project to determine its type, installed apps, version,
 - First step when opening a new Frappe project
 - Before making any code changes to understand the codebase
 - When debugging to determine which apps/versions are involved
-- To identify the development environment (Bench vs Frappe Manager)
+- To identify the development environment (Bench, Pilot, or standalone app)
 
 ## Inputs required
 
@@ -27,9 +27,9 @@ Check for these patterns:
 
 | Pattern | Project Type |
 |---------|--------------|
-| `apps/` + `sites/` directories | Bench installation |
-| `docker-compose.yml` with frappe | Frappe Manager site |
-| `pyproject.toml` or `setup.py` with frappe | Standalone app |
+| `apps/` + `sites/` + `Procfile` | Bench installation |
+| `bench.toml` (with `pilot` CLI) | Pilot-managed bench |
+| `pyproject.toml` with `frappe` (no `sites/`) | Standalone app checkout |
 | `doctype/` directory | Inside an app module |
 
 ### 1) Detect installed apps
@@ -57,11 +57,12 @@ bench --site <site> console
 
 | File/Directory | Tooling |
 |----------------|---------|
-| `Procfile` | Standard bench |
-| `docker-compose.yml` | Docker/FM |
-| `cypress/` | UI testing available |
+| `Procfile` / `bench.toml` | Bench / Pilot CLI (`bench` or `pilot frappe`) |
+| `pyproject.toml` | Python metadata, Ruff, `[tool.bench.frappe-dependencies]` |
+| `.pre-commit-config.yaml` | Pre-commit + Ruff / Semgrep hooks |
+| `playwright.config.*` / `cypress/` | E2E & UI state testing |
 | `.github/workflows/` | CI configured |
-| `package.json` with `@frappe/*` | JS build tooling |
+| `frontend/package.json` | Vue 3 / Frappe UI / Vite build |
 
 ### 4) Check development mode
 
@@ -73,7 +74,7 @@ bench --site <site> console
 
 ## Verification
 
-- [ ] Project type identified (bench/FM/standalone app)
+- [ ] Project type identified (bench / pilot / standalone app)
 - [ ] Installed apps listed
 - [ ] Frappe version known
 - [ ] Development mode status confirmed
@@ -82,7 +83,7 @@ bench --site <site> console
 ## Failure modes / debugging
 
 - **No site found**: May be inside an app directory, navigate to bench root
-- **bench command not found**: Not in bench environment, use `fm shell` or activate venv
+- **bench command not found**: Activate the bench venv (`env/bin/bench`) or use `pilot frappe --site <site> ...` if using Pilot
 - **Permission errors**: Check if running as correct user
 
 ## Escalation
@@ -96,7 +97,7 @@ If project structure is unclear:
 
 After triage, document:
 ```
-Project Type: [bench|frappe-manager|standalone-app]
+Project Type: [bench|pilot|standalone-app]
 Frappe Version: X.Y.Z
 Installed Apps: [list]
 Developer Mode: [yes|no]
@@ -124,7 +125,7 @@ Use this output to route to the appropriate skill:
 |---------|--------------|-----|
 | Running `bench migrate` without site | Affects wrong/default site | Always use `--site sitename` |
 | Assuming ERPNext is installed | Import errors, missing DocTypes | Check `list-apps` output first |
-| Missing FM shell context | bench commands not found | Use `fm shell sitename` first |
+| Missing bench/pilot context | commands not found | Run from bench root or use `pilot frappe --site <site>` |
 | Wrong directory level | Commands fail silently | Navigate to bench root (where `apps/` exists) |
 | Ignoring custom app overrides | Unexpected behavior | Check hooks.py for overrides |
 | Not checking Python version | Syntax/compatibility errors | Verify Python >= 3.10 for v15+ |

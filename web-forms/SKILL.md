@@ -80,7 +80,9 @@ def get_context(context):
     )
 
 def validate(doc):
-    """Custom validation before the document is saved."""
+    """Custom validation before the document is saved.
+    Always enforce required checks, rate limits, and sanitization server-side —
+    client-side JS validation can be bypassed on public/guest forms."""
     if not doc.email:
         frappe.throw("Email address is required")
 

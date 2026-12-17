@@ -23,22 +23,21 @@ Route to the appropriate Frappe skill based on your task.
 | Create/modify DocTypes, fields, controllers | → `doctype-development` |
 | Build REST/RPC APIs, webhooks, integrations | → `api-development` |
 | Customize Desk UI, form scripts, list views, JS API | → `desk-customization` |
-| Build Vue 3 frontends with Frappe UI, portals | → `frontend-development` |
-| UI/UX patterns from CRM/Helpdesk/HRMS | → `ui-patterns` |
+| Build Vue 3 frontends with Frappe UI, design systems, UI shells, portals | → `frontend-development` |
 | Create print formats, email templates, Jinja, PDFs | → `printing-templates` |
 | Build reports (Builder, Query, Script) | → `reports` |
 | Create public web forms for data collection | → `web-forms` |
-| Write or run tests | → `testing` |
-| Set up dev environment with Docker/FM | → `frappe-manager` |
+| Write or run tests (IntegrationTestCase, Playwright) | → `testing` |
 | Build CRM/Helpdesk/enterprise systems | → `enterprise-patterns` |
+| Audit, code review, security & automated validation | → `code-review` |
 
 ### 1) Run triage first (recommended)
 
 Before deep work, run `project-triage` to understand:
-- Project type (bench/FM/standalone)
+- Project type (bench / pilot / standalone app)
 - Frappe version
 - Installed apps
-- Available tooling
+- Available tooling (Ruff, Semgrep, Playwright, Vite)
 
 ### 2) Combine skills as needed
 
@@ -67,11 +66,8 @@ Is this about APIs or external access?
 Is this about Desk UI, form scripts, or client-side JS?
   → desk-customization
 
-Is this about a Vue 3 frontend or portal?
+Is this about a Vue 3 frontend, UI/UX patterns, or portal?
   → frontend-development
-
-Is this about UI/UX patterns or app design?
-  → ui-patterns
 
 Is this about print formats, PDFs, or Jinja templates?
   → printing-templates
@@ -85,11 +81,11 @@ Is this about public web forms?
 Is this about testing?
   → testing
 
-Is this about local dev environment?
-  → frappe-manager
-
 Is this a complex enterprise system?
   → enterprise-patterns
+
+Is this about auditing, security, or code review?
+  → code-review
 ```
 
 ## Guardrails

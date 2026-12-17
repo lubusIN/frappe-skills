@@ -27,11 +27,17 @@ Write and run tests for Frappe applications using the built-in testing framework
 ### 0) Setup test environment
 
 ```bash
+# Enable tests on the site (required in modern Frappe)
+bench --site <site> set-config allow_tests true
+
 # Install dev dependencies
 bench setup requirements --dev
 
 # Ensure site is ready
 bench --site <site> migrate
+
+# (If using Pilot CLI)
+pilot frappe --site <site> run-tests --app my_app
 ```
 
 ### 1) Run tests
@@ -53,16 +59,19 @@ bench --site <site> run-tests --app my_app -v
 bench --site <site> run-tests --module my_app.doctype.sample_doc.test_sample_doc
 ```
 
-### 2) Write DocType tests
+### 2) Write DocType tests (`IntegrationTestCase` / `UnitTestCase`)
 
-Create `test_<doctype_name>.py` alongside the DocType:
+Create `test_<doctype_name>.py` alongside the DocType. On Frappe v15+, subclass
+`IntegrationTestCase` from `frappe.tests` (runs against the real DB and rolls
+back automatically after each test — avoid unnecessary mocks). Use
+`FrappeTestCase` only when supporting v13/v14.
 
 ```python
 # my_app/doctype/sample_doc/test_sample_doc.py
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
-class TestSampleDoc(FrappeTestCase):
+class TestSampleDoc(IntegrationTestCase):
     def setUp(self):
         # Create test data
         self.doc = frappe.get_doc({
@@ -95,9 +104,9 @@ class TestSampleDoc(FrappeTestCase):
 ```python
 # my_app/tests/test_api.py
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
-class TestAPI(FrappeTestCase):
+class TestAPI(IntegrationTestCase):
     def test_whitelist_method(self):
         from my_app.api import process_order
         

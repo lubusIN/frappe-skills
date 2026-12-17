@@ -77,7 +77,7 @@ ORDER BY `tabSales Order`.transaction_date DESC
 | Int | `"Quantity:Int:100"` |
 | Data | `"Status:Data:100"` |
 
-**Filter variables**: Use `%(filter_name)s` for parameterized queries.
+**Filter variables**: Use `%(filter_name)s` for parameterized queries — never string-interpolate filters into SQL. Always set `Reference DocType` so Frappe enforces report permissions, prefer `frappe.qb` in Script Reports, and bound queries with date filters or limits for large tables.
 
 ### 3) Script Report (standard)
 

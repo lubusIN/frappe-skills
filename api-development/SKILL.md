@@ -64,9 +64,12 @@ Create whitelisted methods in your app:
 # my_app/api.py
 import frappe
 
-@frappe.whitelist()
-def process_order(order_id, action):
+@frappe.whitelist(methods=["POST"])
+def process_order(order_id: str, action: str):
     """Process an order with the given action."""
+    if not isinstance(order_id, str) or not isinstance(action, str):
+        frappe.throw("Invalid parameter type", frappe.ValidationError)
+
     # Always verify permissions
     doc = frappe.get_doc("Sales Order", order_id)
     if not frappe.has_permission("Sales Order", "write", doc):
@@ -107,9 +110,14 @@ Authorization: Bearer <token>
 **Session (for logged-in users):**
 Automatic via cookies.
 
-### 4) Permission checks
+### 4) Permission & typing rules (Frappe v15/v16)
 
-**ALWAYS check permissions in RPC methods:**
+**ALWAYS check permissions and parameter types in RPC methods:**
+
+- **Specify `methods=[...]`:** Use `@frappe.whitelist(methods=["POST"])` for state-changing endpoints (GET requests do not commit and skip CSRF checks).
+- **Annotate scalar parameters:** Frappe 15+ validates type hints via Pydantic and rejects dict/list filter-injection payloads with HTTP 417. Still validate explicitly with `isinstance()` if `from __future__ import annotations` is active or when accepting `dict`/`list` inputs.
+- **Use permissioned reads:** Prefer `frappe.get_list()` or `frappe.qb.get_query(..., ignore_permissions=False)` — `frappe.get_all()`, `frappe.db.get_value()`, and default `get_query()` bypass user permissions.
+- **Controller `@frappe.whitelist()` trap:** `run_doc_method` only checks `read` permission. If a whitelisted controller method writes via `db_set()` or `db.set_value()`, check `write` permission explicitly.
 
 ```python
 @frappe.whitelist()
@@ -222,7 +230,7 @@ def check_job_status(job_id):
 
 - **Always validate input**: Never trust client data; validate type, length, and format server-side
 - **Use permission callbacks**: Check `frappe.has_permission()` explicitly in whitelisted methods
-- **Sanitize user input**: Use `frappe.db.escape()` for SQL, avoid `eval()` and dynamic code execution
+- **Sanitize queries & execution**: Prefer `frappe.qb` or parameterized `%s` placeholders for SQL; avoid `eval()` and dynamic code execution
 - **Handle rate limiting**: Implement rate limits for public APIs to prevent abuse
 - **Return structured errors**: Use `frappe.throw()` with proper HTTP status codes
 
@@ -235,4 +243,4 @@ def check_job_status(job_id):
 | Not handling errors | 500 errors expose stack traces | Wrap in try/except, use `frappe.throw()` |
 | Exposing sensitive data | Security breach | Filter response fields, check permissions |
 | Missing `allow_guest=True` | Public endpoints return 403 | Add `@frappe.whitelist(allow_guest=True)` for unauthenticated access |
-| SQL injection in queries | Database compromise | Use Query Builder or `frappe.db.escape()` |
+| SQL injection in queries | Database compromise | Use `frappe.qb` or parameterized `%s` queries |

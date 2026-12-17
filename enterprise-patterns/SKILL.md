@@ -72,16 +72,20 @@ def validate(self):
 - Use User Permissions to restrict by entity
 - Combine with Role Permissions
 
-**Always re-check in RPC methods:**
+**Always re-check permissions & types in RPC methods:**
 ```python
-@frappe.whitelist()
-def update_ticket(name, status):
+@frappe.whitelist(methods=["POST"])
+def update_ticket(name: str, status: str):
+    if not isinstance(name, str) or not isinstance(status, str):
+        frappe.throw("Invalid parameter type", frappe.ValidationError)
+
     doc = frappe.get_doc("Ticket", name)
     if not frappe.has_permission("Ticket", "write", doc):
         frappe.throw("Not permitted", frappe.PermissionError)
     doc.status = status
     doc.save()
 ```
+*(For async SLA escalation or notifications triggered from `after_insert`/`on_update`, always pass `enqueue_after_commit=True` to `frappe.enqueue()`.)*
 
 ### 3) Build activity trail
 
@@ -204,7 +208,7 @@ frappe.enqueue(
 
 - For complex permission patterns, see [references/advanced-permissions.md](references/advanced-permissions.md)
 - For queue optimization, see [references/queue-patterns.md](references/queue-patterns.md)
-- For UI/UX patterns → `ui-patterns`
+- For UI/UX patterns & app shells → `frontend-development`
 
 ## References
 
@@ -214,7 +218,7 @@ frappe.enqueue(
 
 ## Guardrails
 
-- **Follow CRM/Helpdesk UI patterns**: For CRUD apps, follow `ui-patterns` skill which documents app shell, navigation, list views, and form patterns from official Frappe apps. This includes sidebar layouts, quick filters, Kanban views, and detail panels.
+- **Follow CRM/Helpdesk UI patterns**: For CRUD apps, follow `frontend-development` (`references/app-shells.md` and `references/ui-design-rules.md`) for app shell, navigation, list views, and form patterns from official Frappe apps.
 - **Use Frappe UI for frontends**: All custom enterprise frontends must use Frappe UI (Vue 3 + TailwindCSS) — never vanilla JS or jQuery
 - **Design workflows carefully**: Map all states and transitions before implementation; consider rollback paths
 - **Handle edge cases**: Plan for cancelled, on-hold, and exception states in workflows
