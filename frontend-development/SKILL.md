@@ -1,6 +1,6 @@
 ---
 name: frontend-development
-description: Build modern Vue 3 frontend apps using Frappe UI components, Lucide icons, semantic design tokens, data composables, and safe portal pages. Use when creating or updating custom frontends, SPAs, or portal interfaces for Frappe applications.
+description: Build modern Vue 3 frontend apps using Frappe UI components, Lucide icons, semantic design tokens, senior UI/UX layout patterns, data composables, state QA, and safe portal pages. Use when creating, designing, or updating custom frontends, SPAs, or portal interfaces for Frappe applications.
 ---
 
 # Frappe Frontend Development
@@ -50,12 +50,16 @@ Use Frappe UI composables (`useCall`, `useList`, `useDoc`, `useNewDoc`, `useDoct
 
 → Full API, proxy, CSRF & realtime guide: [references/data-composables.md](references/data-composables.md)
 
-### 3) Build UI with Frappe UI components & tokens
+### 3) Design & build UI with Frappe UI components, tokens & shells
 
-Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `Dialog`, `ListView`, `Badge`, `Dropdown`, and `FileUploader`. Pair with `ui-patterns` for layout hierarchy and state verification.
+Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `Dialog`, `ListView`, `Badge`, `Dropdown`, and `FileUploader`, alongside senior UI/UX layout restraint and CRM/Helpdesk app-shell patterns.
 
 → Component & Lucide icon specs: [references/components.md](references/components.md)  
-→ Semantic tokens & dark mode: [references/tokens-and-theming.md](references/tokens-and-theming.md)
+→ Semantic tokens & dark mode: [references/tokens-and-theming.md](references/tokens-and-theming.md)  
+→ UI design rules & layout judgment: [references/ui-design-rules.md](references/ui-design-rules.md)  
+→ App shells & split views: [references/app-shells.md](references/app-shells.md)  
+→ Mobile & responsive layouts: [references/mobile-patterns.md](references/mobile-patterns.md)  
+→ State mapping & Playwright QA: [references/ui-states-verification.md](references/ui-states-verification.md)
 
 ### 4) Build & serve (or create `www/` portal pages)
 
@@ -73,7 +77,6 @@ Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `D
 ## Escalation
 
 - Desk Form/List/Workspace scripts → `desk-customization`
-- UI layout judgment, app shells & state QA → `ui-patterns`
 - Backend `@frappe.whitelist()` APIs → `api-development`
 - Security/hygiene review → `code-review`
 
@@ -82,4 +85,8 @@ Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `D
 - [references/components.md](references/components.md) — Core `frappe-ui` component props, slots & Lucide icons
 - [references/data-composables.md](references/data-composables.md) — `useList`, `useDoc`, `useCall`, Vite proxy, CSRF & realtime
 - [references/tokens-and-theming.md](references/tokens-and-theming.md) — Semantic tokens, dark mode & Tailwind preset
+- [references/ui-design-rules.md](references/ui-design-rules.md) — Senior UI/UX design rules, typography & lane alignment
+- [references/app-shells.md](references/app-shells.md) — CRM/Helpdesk/HRMS app shells & split views
+- [references/mobile-patterns.md](references/mobile-patterns.md) — Responsive drawers, split views, card lists & filter sheets
+- [references/ui-states-verification.md](references/ui-states-verification.md) — State-machine mapping & Playwright visual verification
 - [references/portal-development.md](references/portal-development.md) — Safe `www/` Jinja portal pages

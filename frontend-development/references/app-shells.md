@@ -81,3 +81,11 @@ HRMS), updated to use **Frappe UI semantic tokens** (`bg-surface-*`,
   - Top row: Title, status `Badge`, and primary action / `Dropdown`.
   - Secondary row: Compact key-value metadata (`text-ink-gray-5` labels, `text-ink-gray-8` values).
   - Body: `Tabs` (`Details`, `Activity`, `Files`) to avoid long scrolling walls.
+
+---
+
+## 4. Layout Variations
+
+- **Full-width detail (no split):** Use `max-w-4xl mx-auto py-6 px-4` with `<Breadcrumbs>` for complex forms or settings pages.
+- **Three-column layout:** Folders/Views (`w-48`) | Item List (`w-80`) | Content (`flex-1`) for inbox/messaging apps.
+- **Dashboard grid:** KPI row (`grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4`) above a `grid-cols-1 lg:grid-cols-3 gap-6` main/sidebar split (`lg:col-span-2` + `lg:col-span-1`), using `bg-surface-cards` and `border-outline-gray-1`.

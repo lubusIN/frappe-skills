@@ -79,3 +79,5 @@ UI icons, or legacy icon fonts.
 - **Verify `v-model` prop names** in the project's installed `frappe-ui` version when using `Dialog` or `Popover` (`v-model` vs `v-model:open` / `v-model:show`).
 - **Never wrap interactive `<div>`s with `@click`:** Use `<Button>` or `<router-link>` so keyboard navigation and focus states work automatically.
 - **Keep `ListView` cells declarative:** Render `Badge`, `Avatar`, and `lucide-*` icons inside `#cell` slots instead of mutating row objects.
+- **Avoid nested dialogs:** Never open a `<Dialog>` from inside another `<Dialog>` — use a side panel or sub-view instead. For confirmation modals, use `Dialog`'s `options.actions` array.
+- **Truncated text tooltips:** Pair `truncate` labels with `<Tooltip :text="fullText" :disabled="!isTruncated">` so long values stay readable.
