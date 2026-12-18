@@ -24,14 +24,80 @@ Write and run tests for Frappe applications using the built-in testing framework
 
 ## Procedure
 
-### 0) Setup test environment
+### 0) Setup test environment (use a dedicated `<test-site>`)
 
+Always use a **dedicated test site** (e.g. `test.localhost`, never a production
+or shared development site) when enabling `allow_tests` and running tests.
+Create it beforehand if one does not already exist.
+
+**Bench CLI:**
 ```bash
-# Install dev dependencies
-bench setup requirements --dev
+# 1. Start the bench in a separate terminal (if created with --no-procfile, generate Procfile first)
+[ -f Procfile ] || bench setup procfile
+bench start
 
-# Ensure site is ready
-bench --site <site> migrate
+# 2. Install dev/test dependencies for Frappe and apps (including [test] extras)
+bench setup requirements --dev
+bench pip install -e "apps/frappe[test]" -e "apps/my_app[test]"
+
+# 3. Create (if needed) and prepare the dedicated test site, then enable tests
+bench new-site <test-site>
+bench --site <test-site> install-app my_app
+bench --site <test-site> set-config allow_tests true
+bench --site <test-site> migrate
+```
+
+**Pilot CLI (existing Pilot bench root — no `pilot dev setup` needed):**
+```bash
+# 1. Start the bench in a separate terminal and keep it running
+pilot start
+
+# 2. Install app [dev,test] extras together with Frappe/app `tool.bench.dev-dependencies` (e.g. `freezegun`, `responses`, `moto`) in one resolution
+env/bin/python -c "
+import pathlib, subprocess
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+reqs = ['-e', 'apps/frappe[dev,test]', '-e', 'apps/my_app[dev,test]']
+for p in ('apps/frappe/pyproject.toml', 'apps/my_app/pyproject.toml'):
+    path = pathlib.Path(p)
+    if path.exists():
+        deps = tomllib.loads(path.read_text()).get('tool', {}).get('bench', {}).get('dev-dependencies', {})
+        if isinstance(deps, dict):
+            for name, spec in deps.items():
+                spec = spec.strip()
+                if spec and not spec.startswith(('=', '!', '<', '>', '~', '@', ';', '[')):
+                    spec = '==' + spec
+                reqs.append(name + spec)
+        else:
+            reqs.extend(deps)
+subprocess.check_call(['uv', 'pip', 'install', '--python', 'env/bin/python', *reqs])
+"
+
+# 3. Create (if needed) and prepare the dedicated test site, enable tests, migrate, and run
+pilot new-site <test-site> --apps my_app
+pilot frappe --site <test-site> set-config allow_tests true
+pilot frappe --site <test-site> migrate
+pilot frappe --site <test-site> run-tests --app my_app
+```
+
+**Pilot CLI (linked standalone app workspace):**
+```bash
+# 1. Provision/link the bench workspace for your app's target Frappe branch
+pilot dev setup --frappe-branch <branch>
+# Resolve the linked bench path from `pilot dev info` when installing missing v15 test/dev deps (e.g. freezegun):
+# bench_dir=$(pilot dev info --json | python3 -c "import sys,json; print(json.load(sys.stdin)['bench'])")
+# uv pip install --python "$bench_dir/env/bin/python" -e "$bench_dir/apps/frappe[dev,test]" -e ".[dev,test]" freezegun
+
+# 2. Start the workspace bench in a separate terminal and keep it running
+pilot dev start
+
+# 3. Create (if needed) and prepare a dedicated test site, install my_app, enable tests, and run
+# (e.g. pilot -b <bench> new-site <test-site> --apps my_app, preserving your normal dev site)
+pilot frappe --site <test-site> set-config allow_tests true
+pilot frappe --site <test-site> migrate
+pilot frappe --site <test-site> run-tests --app my_app
 ```
 
 ### 1) Run tests
@@ -53,14 +119,19 @@ bench --site <site> run-tests --app my_app -v
 bench --site <site> run-tests --module my_app.doctype.sample_doc.test_sample_doc
 ```
 
-### 2) Write DocType tests
+### 2) Write DocType tests (`FrappeTestCase` on v15 / `IntegrationTestCase` on v16+)
 
-Create `test_<doctype_name>.py` alongside the DocType:
+Create `test_<doctype_name>.py` alongside the DocType. Use `FrappeTestCase`
+from `frappe.tests.utils` on **Frappe v15**, and `IntegrationTestCase` from
+`frappe.tests` on **Frappe v16+** (v15 does not export `IntegrationTestCase`).
+Note that `IntegrationTestCase` registers database rollback as **class-level
+cleanup**, not per-test rollback — clean up or isolate records explicitly if
+multiple test methods in the same class could observe each other's data.
 
 ```python
 # my_app/doctype/sample_doc/test_sample_doc.py
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase  # v15 (v16+: `from frappe.tests import IntegrationTestCase as FrappeTestCase`)
 
 class TestSampleDoc(FrappeTestCase):
     def setUp(self):
@@ -95,7 +166,7 @@ class TestSampleDoc(FrappeTestCase):
 ```python
 # my_app/tests/test_api.py
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase  # v15 (v16+: `from frappe.tests import IntegrationTestCase as FrappeTestCase`)
 
 class TestAPI(FrappeTestCase):
     def test_whitelist_method(self):

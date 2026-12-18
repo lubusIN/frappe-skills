@@ -5,7 +5,10 @@ description: Customize Frappe Desk UI with form scripts, list view scripts, repo
 
 # Frappe Desk Customization
 
-Customize the Frappe Desk admin UI with form scripts, list views, dialogs, and client-side APIs.
+Customize the Frappe Desk admin UI (`/app`) with form scripts, list views, dialogs, and client-side APIs.
+*(For custom Vue 3 SPAs using Frappe UI, use `frontend-development` instead.)*
+
+**Best practices:** Wrap all user-facing strings in `__(...)` for translation, and instantiate `frappe.utils.debounce(fn, wait)` once outside event callbacks rather than calling `frappe.utils.debounce(...)(...)` inline.
 
 ## When to use
 

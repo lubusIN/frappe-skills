@@ -77,7 +77,7 @@ ORDER BY `tabSales Order`.transaction_date DESC
 | Int | `"Quantity:Int:100"` |
 | Data | `"Status:Data:100"` |
 
-**Filter variables**: Use `%(filter_name)s` for parameterized queries.
+**Filter variables**: Use `%(filter_name)s` for parameterized queries — never string-interpolate filters into SQL. Setting `Reference DocType` alone does **not** authorize returned rows or fields in Query or Script Reports (and raw `frappe.qb` queries bypass permissions by default). Always enforce all applicable record restrictions (prefer `frappe.get_list()`, or combine `permission_query_conditions` with User Permissions such as `Company` **and** `If Owner` / DocPerm checks — `permission_query_conditions` and User Permissions alone do not restrict rows when no match filters apply; when document access depends on `has_permission` hooks not covered by `permission_query_conditions`, or when a custom rule must deny shared records, add an equivalent list filter or explicit custom-rule check rather than relying on `frappe.has_permission(...)` alone). Because `frappe.has_permission(...)` checks document access rather than field-level (`permlevel`) permissions, explicitly verify permitted fields whenever raw SQL or `frappe.qb` returns fields, and bound queries with date filters or limits for large tables.
 
 ### 3) Script Report (standard)
 

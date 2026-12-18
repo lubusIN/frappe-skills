@@ -78,16 +78,48 @@ def get_context(context):
         fields=["name", "label"],
         order_by="label asc"
     )
+```
 
-def validate(doc):
-    """Custom validation before the document is saved."""
-    if not doc.email:
-        frappe.throw("Email address is required")
+**DocType controller (`support_ticket.py`):**
 
-    # Prevent duplicate submissions
-    existing = frappe.db.exists("Support Ticket", {"email": doc.email, "status": "Open"})
-    if existing:
-        frappe.throw("You already have an open ticket. Please wait for a response.")
+```python
+import frappe
+from frappe.model.document import Document
+
+# Target DocType controller (for an app-owned, non-submittable standard DocType such as
+# `support_ticket.py`; for custom DocTypes, register a `doc_events` `"validate"` handler
+# `def validate_support_ticket(doc, method=None):` in `hooks.py` that calls shared logic):
+# Frappe v15/v16 Web Form submission does not invoke a module-level validate(doc)
+# in the web_form .py file — always enforce server-side checks in the target DocType's lifecycle.
+# Before enforcing uniqueness on existing sites, run a migration patch that backfills
+# `active_open_email` for existing Open Support Tickets and resolves any duplicate open rows.
+class SupportTicket(Document):
+    def validate(self):
+        if not self.email:
+            frappe.throw("Email address is required")
+
+        # Normalize Select status before comparing (Frappe v15/v16 normalizes Select after validate).
+        # Declare `active_open_email` as a nullable, unique Data field (`fieldtype: "Data"`, `unique: 1`).
+        # (If the DocType is submittable, also sync/validate `active_open_email` in `before_update_after_submit`.)
+        normalized_status = frappe.utils.cstr(self.status).strip()
+        self.active_open_email = self.email if normalized_status == "Open" else None
+
+# At the public submission boundary, override/guard Frappe's guest-whitelisted
+# `frappe.website.doctype.web_form.web_form.accept` via `override_whitelisted_methods` in `hooks.py`
+# (a separate custom endpoint alone does not protect `accept`, which the standard Web Form client calls).
+# Use a non-colliding `autoname` (e.g. `hash` or `naming_series:`) on `Support Ticket`; if email-based
+# naming is used, handle only a verified primary-key conflict for that email without hiding other errors.
+# Wrap the insert in `frappe.db.savepoint("web_form_ticket")`. Because `after_commit` callbacks
+# registered in `before_insert` OR `after_insert` survive savepoint rollbacks (e.g. if `on_update`
+# fails later), register any `after_commit` jobs only after the protected operation succeeds (or use
+# an outer transaction boundary that discards callbacks on rollback).
+# If ticket existence is private: record `msg_len = len(frappe.local.message_log)` before the
+# submission, catch ONLY `frappe.UniqueValidationError` caused by `active_open_email` (let
+# unrelated unique errors and `DuplicateEntryError` propagate unless verified as the email-name collision),
+# roll back to the savepoint, trim `frappe.local.message_log[msg_len:]` on **both** successful and
+# conflicting paths (preserving earlier request messages), and return the exact same privacy-safe response
+# (e.g. `{"status": "ok", "message": "Request received."}` without `doc` or `name`). Disable `Allow Edit`
+# (or email a tokenized edit link instead of returning a document name in the HTTP response).
 ```
 
 ### 5) Add client-side customization

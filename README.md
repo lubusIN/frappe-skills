@@ -38,18 +38,17 @@ These Agent Skills solve this by giving AI assistants deep framework knowledge i
 #### UI & Frontend Skills
 | Skill | Description |
 |-------|-------------|
-| `desk-customization` | Customize Frappe Desk UI with form scripts, list views, and dialogs |
-| `frontend-development` | Build modern Vue 3 frontend apps using Frappe UI |
-| `ui-patterns` | UI/UX patterns derived from official Frappe apps (CRM, Helpdesk, HRMS) |
+| `desk-customization` | Customize Frappe Desk UI (`/app`) with form scripts, list views, and dialogs |
+| `frontend-development` | Build modern Vue 3 apps using Frappe UI components, Lucide icons, semantic tokens, app shells, state QA & portals |
 | `printing-templates` | Build print formats, email templates, and Jinja-based rendering |
 | `reports` | Create Report Builder, Query Reports (SQL), and Script Reports (Python + JS) |
 | `web-forms` | Build public-facing web forms for data collection |
 
-#### Testing & Infrastructure
+#### Testing & Quality
 | Skill | Description |
 |-------|-------------|
-| `testing` | Write and run unit, integration, and UI tests |
-| `frappe-manager` | Docker-based dev environments with Frappe Manager |
+| `testing` | Write and run `IntegrationTestCase`, API/permission tests, and Playwright UI tests |
+| `code-review` | Progressive 3-stage audit, deep security playbook, framework guards & automated checks |
 
 #### Patterns & Best Practices
 | Skill | Description |

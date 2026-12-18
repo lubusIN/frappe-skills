@@ -46,8 +46,8 @@ Create via awesomebar → "New Print Format":
 
 ```jinja
 <div class="print-format">
-    <h1>{{ doc.name }}</h1>
-    <p><strong>{{ _("Customer") }}:</strong> {{ doc.customer }}</p>
+    <h1>{{ doc.name | e }}</h1>
+    <p><strong>{{ _("Customer") }}:</strong> {{ doc.customer | e }}</p>
     <p><strong>{{ _("Date") }}:</strong> {{ frappe.format_date(doc.transaction_date) }}</p>
 
     <table class="table table-bordered">
@@ -62,7 +62,7 @@ Create via awesomebar → "New Print Format":
         <tbody>
             {% for item in doc.items %}
             <tr>
-                <td>{{ item.item_name }}</td>
+                <td>{{ item.item_name | e }}</td>
                 <td>{{ item.qty }}</td>
                 <td class="text-right">{{ frappe.format(item.rate, {'fieldtype': 'Currency'}) }}</td>
                 <td class="text-right">{{ frappe.format(item.amount, {'fieldtype': 'Currency'}) }}</td>
@@ -80,7 +80,10 @@ Create via awesomebar → "New Print Format":
     {% if doc.terms %}
     <div class="terms">
         <h4>{{ _("Terms & Conditions") }}</h4>
-        <p>{{ doc.terms }}</p>
+        {# Register `jinja = {"methods": ["my_app.utils.jinja.sanitize_rich_html"]}` in `hooks.py`
+           using a restrictive allowlist (e.g. `bleach.clean` excluding `<style>` and active tags)
+           so permitted rich-text formatting renders safely without raw unescaped HTML. #}
+        <div>{{ sanitize_rich_html(doc.terms) }}</div>
     </div>
     {% endif %}
 </div>
@@ -108,9 +111,14 @@ Create via awesomebar → "New Print Format":
     order_by='creation desc',
     page_length=5) %}
 
-{# Permission-aware list query #}
+{# Permission-aware list query (prefer for user-scoped data) #}
 {% set my_tasks = frappe.get_list('Task',
     filters={'owner': frappe.session.user}) %}
+
+{# Security note: Frappe v15/v16 Jinja runs without autoescape, so always
+   escape untrusted plain text explicitly (`{{ value | e }}`) and sanitize
+   any intentionally rich HTML. Restrict `Email Template` write access to
+   trusted admins, since Jinja safe globals expose `frappe.db.sql` / `frappe.get_all`. #}
 
 {# Single value lookup #}
 {% set company_abbr = frappe.db.get_value('Company', doc.company, 'abbr') %}

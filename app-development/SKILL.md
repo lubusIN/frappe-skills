@@ -77,7 +77,8 @@ my_app/
 │   └── translations/
 │       ├── en.csv
 │       └── fr.csv
-├── setup.py
+├── pyproject.toml            # Dependencies ([tool.bench.frappe-dependencies]), Ruff config
+├── .pre-commit-config.yaml   # Ruff + Semgrep pre-commit hooks
 └── README.md
 ```
 
@@ -91,6 +92,8 @@ Use the mini-app-template in `assets/mini-app-template/` as a starting scaffold.
 app_name = "my_app"
 app_title = "My App"
 app_publisher = "My Company"
+# Note: do NOT list "frappe" in required_apps; declare Frappe version constraints
+# in pyproject.toml under [tool.bench.frappe-dependencies].
 
 # DocType lifecycle events
 doc_events = {
@@ -140,9 +143,15 @@ doctype_list_js = {
 # }
 ```
 
-### 3) Implement service layer
+### 3) Implement service layer & modern Frappe practices
 
-Keep DocType controllers thin — delegate business logic to services:
+Keep DocType controllers thin — delegate business logic to services, and follow
+modern Frappe v15/v16 patterns:
+
+- **Background jobs from hooks:** Pass `enqueue_after_commit=True` whenever a job depends on **current or future writes** in the transaction **or represents a successful transaction** (even if its payload is complete) — and ensure any job deferred with `enqueue_after_commit=True` is queued from a **committing** operation (including jobs representing a successful read-only `GET` transaction, where non-committing `GET` handlers roll back and drop after-commit callbacks). Enqueue directly only when neither condition applies. Note that rolling back to a savepoint does **not** remove an already-registered after-commit callback, so account for that before an outer commit.
+- **Queries vs. permissions:** For user-facing reads, use `frappe.get_list()` on v15 or `frappe.qb.get_query(..., ignore_permissions=False)` on v16+ (reserve raw `frappe.qb` / `frappe.db` queries for explicitly authorized code paths). Because these list queries do **not** invoke `has_permission` hooks, **every** user-facing read (including unbounded queries) must enforce custom per-document rules via `permission_query_conditions` or an explicit query filter / custom-rule check. Note two caveats: (1) on both v15 and v16, `permission_query_conditions` alone does not restrict **shared documents** (`DocShare`), and `DocShare` can still grant access despite a denying `has_permission` hook — when a custom rule must deny access to shared records, add an explicit query filter or custom-rule check rather than relying on `frappe.has_permission(...)` alone; (2) for paginated/limited lists, avoid post-filtering a limited query unless the caller keeps fetching until the page is full or results are exhausted.
+- **Single DocTypes:** Load with `frappe.get_single(...)` and save normal updates with `.save()` so validation and hooks run; reserve `frappe.db.set_single_value()` for deliberate lifecycle bypasses. For reads, `frappe.db.get_single_value()` works on v15 and v16 (`frappe.get_single_value` is v16+); neither `frappe.get_single()` nor `frappe.db.get_single_value()` enforces document- or field-level permissions, so check `frappe.has_permission(...)` and field `permlevel` explicitly before returning Single DocType data to users.
+- **Tooling:** Use `pyproject.toml` as the single source of truth (no legacy `setup.py` / `requirements.txt`), with Ruff and `frappe/semgrep-rules` in CI/pre-commit.
 
 ```python
 # my_app/services/billing.py
@@ -284,7 +293,7 @@ else:
 - For web forms → `web-forms`
 - For testing → `testing`
 - For enterprise architecture → `enterprise-patterns`
-- For Docker/FM environments → `frappe-manager`
+- For code review & security audits → `code-review`
 
 ## References
 
@@ -300,7 +309,7 @@ else:
 ## Guardrails
 
 - **Use Frappe UI for custom frontends**: Never use vanilla JS, jQuery, or custom frameworks. Frappe UI (Vue 3 + TailwindCSS) is the ecosystem standard. See `frontend-development` for setup.
-- **Follow CRM/Helpdesk patterns for CRUD apps**: Follow `ui-patterns` skill for app shell, navigation, list views, and form layouts derived from official Frappe apps.
+- **Follow CRM/Helpdesk patterns for CRUD apps**: Follow `frontend-development` (`references/app-shells.md` and `references/ui-design-rules.md`) for app shells, navigation, list views, and form layouts derived from official Frappe apps.
 - **Follow naming conventions**: App name must be lowercase with underscores, valid Python identifier
 - **Use hooks.py for integrations**: Never monkey-patch; use doc_events, scheduler_events, boot_session hooks
 - **Keep hooks.py clean**: Only configuration, no logic; import from modules

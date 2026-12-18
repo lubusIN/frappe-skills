@@ -17,11 +17,11 @@ class TestMyDocType(FrappeTestCase):
         self.assertEqual(1 + 1, 2)
 ```
 
-### IntegrationTestCase
-For tests requiring full Frappe setup.
+### IntegrationTestCase (Frappe v16+)
+For tests requiring full Frappe setup on Frappe v16+ (use `FrappeTestCase` from `frappe.tests.utils` on v15):
 
 ```python
-from frappe.tests.utils import IntegrationTestCase
+from frappe.tests import IntegrationTestCase
 
 class TestWorkflow(IntegrationTestCase):
     def test_full_workflow(self):
