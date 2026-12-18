@@ -209,10 +209,15 @@ leads to worker exhaustion and cascading failures.
 **N+1 queries** — loading a list of documents, then fetching a related
 record for each one in a loop. This is the single most common performance
 problem in Frappe applications. Batch related-record retrieval in a single
-query while **preserving authorization** — use a permission-aware batch query
-(`frappe.get_list` with `permission_query_conditions` and explicit
-`has_permission` / custom rule checks when needed) rather than switching a
-permission-checked loop to `frappe.get_all`.
+query while **preserving authorization** — use `frappe.get_list` with
+query conditions that enforce **all** applicable custom permission rules (or add
+an explicit check, since `permission_query_conditions` alone does not enforce
+denials from custom `has_permission` hooks) plus a separate filter/check for
+shared `DocShare` records, rather than switching a permission-checked loop to
+`frappe.get_all`. Note that calling
+`frappe.has_permission(doctype, ptype, docname)` per result loads each named
+document and preserves N+1 DB loads; reserve per-record checks for custom
+rules that cannot be expressed or evaluated in batches.
 
 **Repeated calculations** — the same value computed multiple times within
 a request. Cache intermediate results in a local variable or use
@@ -444,7 +449,7 @@ database is the last line of defence against invalid data.
 
 ### Preferred patterns
 
-- `frappe.db.get_single_value()` (v15/v16) / `frappe.get_single_value()` (v16+)
+- `frappe.db.get_single_value()` (compatible across all v15 and v16 releases; top-level `frappe.get_single_value()` availability depends on the Frappe v15 minor release)
   for optimised, cached reads of Singles; use `frappe.get_single(...).save()` for
   normal settings updates so validation and hooks run (reserve
   `frappe.db.set_single_value()` for deliberate lifecycle bypasses).

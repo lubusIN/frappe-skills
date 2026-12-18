@@ -36,8 +36,9 @@ Create it beforehand if one does not already exist.
 [ -f Procfile ] || bench setup procfile
 bench start
 
-# 2. Install dev/test dependencies for Frappe and apps (if initialized with --no-dev)
+# 2. Install dev/test dependencies for Frappe and apps (including [test] extras)
 bench setup requirements --dev
+bench pip install -e "apps/frappe[test]" -e "apps/my_app[test]"
 
 # 3. Create (if needed) and prepare the dedicated test site, then enable tests
 bench new-site <test-site>
@@ -51,11 +52,21 @@ bench --site <test-site> migrate
 # 1. Start the bench in a separate terminal and keep it running
 pilot start
 
-# 2. Install dev/test dependencies for Frappe + apps ([dev], [test], and v15 [tool.bench.dev-dependencies] such as freezegun)
-bench setup requirements --dev
-bench pip install -e "apps/frappe[test]" -e "apps/my_app[test]"
-# Or with uv (resolve bench root first if running outside the bench):
-# uv pip install --python env/bin/python -e "apps/frappe[dev,test]" -e "apps/my_app[dev,test]" freezegun
+# 2. Install app [dev,test] extras together with Frappe/app `tool.bench.dev-dependencies` (e.g. `freezegun`, `responses`, `moto`) in one resolution
+env/bin/python -c "
+import pathlib, subprocess
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+reqs = ['-e', 'apps/frappe[dev,test]', '-e', 'apps/my_app[dev,test]']
+for p in ('apps/frappe/pyproject.toml', 'apps/my_app/pyproject.toml'):
+    path = pathlib.Path(p)
+    if path.exists():
+        deps = tomllib.loads(path.read_text()).get('tool', {}).get('bench', {}).get('dev-dependencies', {})
+        reqs.extend([f'{k}{v}' for k, v in deps.items()] if isinstance(deps, dict) else list(deps))
+subprocess.check_call(['uv', 'pip', 'install', '--python', 'env/bin/python', *reqs])
+"
 
 # 3. Create (if needed) and prepare the dedicated test site, enable tests, migrate, and run
 pilot new-site <test-site> --apps my_app

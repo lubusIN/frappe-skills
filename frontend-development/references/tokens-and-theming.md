@@ -33,14 +33,14 @@ Ensure `tailwind.config.js` loads the Frappe UI preset and scans `frappe-ui`
 components so semantic tokens and component styles compile cleanly:
 
 ```javascript
-// frappe-ui >= 0.1.261 (0.1.x — derive package root from resolved Tailwind entry parent directory so symlinks without `frappe-ui` in the path work)
+// frappe-ui 0.1.x (synchronous ESM config; derives package root from exported `frappe-ui/tailwind` entry)
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import frappeUIPreset from 'frappe-ui/tailwind'
 
 const require = createRequire(import.meta.url)
-const tailwindEntry = require.resolve('frappe-ui/tailwind')
-const frappeUIPath = path.resolve(path.dirname(tailwindEntry), '..')
+const presetPath = require.resolve('frappe-ui/tailwind')
+const frappeUIPath = path.resolve(path.dirname(presetPath), '..')
 
 export default {
   presets: [frappeUIPreset],
@@ -53,16 +53,19 @@ export default {
 ```
 
 ```javascript
-// frappe-ui < 0.1.261 (ESM fallback when `frappe-ui/tailwind` export is absent)
+// Legacy frappe-ui fallback (e.g. 0.1.200 when `frappe-ui/tailwind` export is absent;
+// loaded via Tailwind's jiti config loader — versions 0.1.200/0.1.261 have JSON import limits in native Node ESM)
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import legacyPresetModule from 'frappe-ui/src/utils/tailwind.config.js'
 
 const require = createRequire(import.meta.url)
-const presetPath = require.resolve('frappe-ui/src/utils/tailwind.config')
+const presetPath = require.resolve('frappe-ui/src/utils/tailwind.config.js')
 const frappeUIPath = path.resolve(path.dirname(presetPath), '../..')
+const legacyPreset = legacyPresetModule.default ?? legacyPresetModule
 
 export default {
-  presets: [require(presetPath)],
+  presets: [legacyPreset],
   content: [
     './index.html',
     './src/**/*.{vue,js,ts,jsx,tsx}',

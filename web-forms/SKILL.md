@@ -104,11 +104,22 @@ class SupportTicket(Document):
         normalized_status = frappe.utils.cstr(self.status).strip()
         self.active_open_email = self.email if normalized_status == "Open" else None
 
-# At the public submission boundary (override/wrap `frappe.website.doctype.web_form.web_form.accept`
-# for this form, or submit the Web Form through a custom whitelisted endpoint):
-# If ticket existence is private, catch `frappe.UniqueValidationError` (only when `active_open_email`
-# triggered it) and `frappe.DuplicateEntryError` and return the exact same success response body as a
-# newly created ticket — do not swallow unrelated unique-validation errors or other exceptions.
+# At the public submission boundary, override/guard Frappe's guest-whitelisted
+# `frappe.website.doctype.web_form.web_form.accept` via `override_whitelisted_methods` in `hooks.py`
+# (a separate custom endpoint alone does not protect `accept`, which the standard Web Form client calls).
+# Use a non-colliding `autoname` (e.g. `hash` or `naming_series:`) on `Support Ticket`; if email-based
+# naming is used, handle only a verified primary-key conflict for that email without hiding other errors.
+# Wrap the insert in `frappe.db.savepoint("web_form_ticket")`. Because `after_commit` callbacks
+# registered in `before_insert` OR `after_insert` survive savepoint rollbacks (e.g. if `on_update`
+# fails later), register any `after_commit` jobs only after the protected operation succeeds (or use
+# an outer transaction boundary that discards callbacks on rollback).
+# If ticket existence is private: record `msg_len = len(frappe.local.message_log)` before the
+# submission, catch ONLY `frappe.UniqueValidationError` caused by `active_open_email` (let
+# unrelated unique errors and `DuplicateEntryError` propagate unless verified as the email-name collision),
+# roll back to the savepoint, trim `frappe.local.message_log[msg_len:]` on **both** successful and
+# conflicting paths (preserving earlier request messages), and return the exact same privacy-safe response
+# (e.g. `{"status": "ok", "message": "Request received."}` without `doc` or `name`). Disable `Allow Edit`
+# (or email a tokenized edit link instead of returning a document name in the HTTP response).
 ```
 
 ### 5) Add client-side customization

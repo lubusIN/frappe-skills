@@ -62,7 +62,7 @@ const items = useList({
 import { useDoc, useNewDoc } from 'frappe-ui'
 
 const doc = useDoc({
-  doctype: 'ToDo',
+  doctype: 'Project Task', // Custom DocType controller defining `@frappe.whitelist() def mark_complete(self, reason=None): ...`
   name: () => route.params.id, // Getter keeps doc & setValue reactive on route reuse
   immediate: true,
   methods: {

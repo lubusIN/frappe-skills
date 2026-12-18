@@ -97,7 +97,7 @@ What it covers:
 Follow these guidelines when executing a review:
 
 1. **Choose the right scope:**
-   - **Change Review (default):** For branch or PR reviews, compare the branch against its base (`git diff <base>...HEAD`) so committed changes are included; for local working-tree reviews, inspect `git status --short` (and read the contents of each relevant untracked file rather than relying on its path alone, so new endpoints are reviewed), staged/unstaged `git diff`, or the specific files named by the user.
+   - **Change Review (default):** For branch or PR reviews, compare the branch against its base (`git diff <base>...HEAD`) so committed changes are included; for local working-tree reviews, inspect `git status --short` **and** both staged (`git diff --cached`) and unstaged (`git diff`) changes, then read the contents of each relevant untracked file (do not treat these as alternatives). Restrict to user-named files only when the user explicitly scopes the review to specific files.
    - **Full Codebase Deep-Dive:** When asked to review an entire app, audit security, or inspect architecture, map the app structure first (`hooks.py`, `api/`, `doctype/`, `www/`, `patches.txt`, `pyproject.toml`, frontend routes) so you trace real entry points, permissions, and data flows across modules.
 2. **Default to static analysis:** For generic requests like "audit", "review", or "check", perform **Stage 1** or **Stage 2** by reading code directly.
 3. **Gate Stage 3:** Never run automated tools or test suites (Stage 3) unless explicitly requested (e.g., "run tests", "strict validation", or **Full Review (All Stages)**).

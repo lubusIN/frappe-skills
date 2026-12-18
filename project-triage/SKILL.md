@@ -23,16 +23,16 @@ Quickly analyze a Frappe project to determine its type, installed apps, version,
 
 ### 0) Identify project structure
 
-Check for these patterns in order (check `bench.toml` in the current and ancestor directories and run `pilot dev info` first so multi-app Pilot benches and linked checkouts are not misclassified as standalone):
+Check for these patterns in order (in the current or nearest bench root, check `bench.toml` **before** selecting `Bench` so that root is classified as Pilot when its own `bench.toml` is present — do not use an ancestor's `bench.toml` for this decision; when inside an app checkout, also check `pilot dev info`):
 
 | Pattern | Project Type |
 |---------|--------------|
-| `bench.toml` (in current or parent directory) or `pilot dev info` reports a linked bench | Pilot-managed bench / linked checkout |
-| `apps/` + `sites/` (`Procfile` optional) | Bench installation (`bench init --no-procfile` omits `Procfile`) |
+| `bench.toml` in current/nearest bench root, or `pilot dev info` reports a linked bench from an app checkout | Pilot-managed bench / linked checkout |
+| `apps/` + `sites/` in current/nearest bench root without its own `bench.toml` (`Procfile` optional) | Bench installation (`bench init --no-procfile` omits `Procfile`) |
 | `pyproject.toml` or `setup.py` with `frappe` (no `sites/`, not Pilot-linked) | Standalone app checkout (modern or legacy) |
 | `doctype/` directory | Inside an app module |
 
-*(To initialize a Pilot-managed workspace from a standalone app checkout, run `pilot dev setup --frappe-branch <branch>` for your app's target Frappe version, then `pilot dev start`. For a brand-new multi-app Pilot bench, run `pilot new <name> --frappe-branch <branch>`, `pilot -b <name> init`, `pilot -b <name> get-app <repo>`, `pilot -b <name> new-site <site> --apps <app>`, and `pilot -b <name> start`.)*
+*(To initialize a Pilot-managed workspace from a standalone app checkout with `pyproject.toml`, run `pilot dev setup --frappe-branch <branch>` then `pilot dev start`. Note that `pilot dev setup` requires `pyproject.toml` — for legacy `setup.py`-only apps without `pyproject.toml`, first create or select an existing standard Bench and site, then run `bench get-app --soft-link /abs/path/to/checkout` from the Bench root using the **absolute path** so the link resolves from `apps/`, followed by `bench --site <site> install-app <app>`; this links into an existing Bench and does not create a Pilot-managed workspace. For a brand-new multi-app Pilot bench, run `pilot new <name> --frappe-branch <branch>`, `pilot -b <name> init`, `pilot -b <name> get-app <repo>`, `pilot -b <name> new-site <site> --apps <app>`, and `pilot -b <name> start`.)*
 
 ### 1) Detect installed apps
 
@@ -40,7 +40,10 @@ Check for these patterns in order (check `bench.toml` in the current and ancesto
 # Inside Bench shell
 bench --site <site> list-apps
 
-# Inside Pilot-managed bench or linked checkout (no local apps/ required)
+# Inside Pilot-managed bench root
+pilot frappe --site <site> list-apps
+
+# Inside a Pilot-linked app checkout
 pilot dev info
 pilot frappe --site <site> list-apps
 

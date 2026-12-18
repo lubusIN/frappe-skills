@@ -57,7 +57,7 @@ your current review stage.
 ### Security
 - [ ] Every `@frappe.whitelist()` endpoint enforces auth, roles, and record permissions (no IDOR)
 - [ ] `/api/resource/<DocType>` cannot bypass `services/` auth (checks live in controller hooks or DocPerms restricted)
-- [ ] No `frappe.get_all()` / `db.get_value()` data leaks in whitelisted APIs (use `get_list` + `permission_query_conditions`, plus explicit query filters / custom-rule checks when denying shared docs, since `DocShare` can bypass `has_permission` hooks)
+- [ ] No `frappe.get_all()` / `db.get_value()` data leaks in whitelisted APIs (use `get_list` + `permission_query_conditions` enforcing every applicable custom `has_permission` rule for non-shared records or an extra check; when denying shared docs to owner-restricted users, also exclude them via an explicit filter or revoke existing shares in addition to blocking future shares)
 - [ ] `ignore_permissions=True` / `ignore_mandatory=True` guarded by server-side authorization
 - [ ] `allow_guest=True`, `www/` routes, and `login_as()` flows validated, 2FA-safe, rate-limited, and leak-free
 - [ ] State-changing `@frappe.whitelist()` endpoints enforce `POST` (`methods=["POST"]`, plus in-method HTTP check on v15 controller methods); no CSRF bypasses

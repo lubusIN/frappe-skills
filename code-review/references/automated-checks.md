@@ -46,41 +46,81 @@ Verify that `.pre-commit-config.yaml` exists and includes hooks for:
 Run the full suite in a disposable worktree (or pass non-mutating check flags) so hooks do not modify the review tree:
 
 ```bash
-# Run in disposable worktrees to validate both the staged index snapshot and final working-tree snapshot
+# Run in disposable worktrees (or temp repo when HEAD is unborn) to validate both index and working-tree snapshots
 repo_root=$(git rev-parse --show-toplevel)
+has_head=0
+git -C "$repo_root" rev-parse --verify HEAD >/dev/null 2>&1 && has_head=1
+
 run_snapshot() {
   local mode="$1"
-  local tmp
+  local tmp patch_file cleanup_rc=0 rc=0
   tmp=$(mktemp -d)
-  git -C "$repo_root" worktree add --detach "$tmp" HEAD || { rm -rf "$tmp"; return 1; }
-  if [ "$mode" = "index" ]; then
-    if ! git -C "$repo_root" diff --binary --cached > "$tmp/.review.patch"; then
-      rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
+  patch_file=$(mktemp)
+
+  cleanup_snap() {
+    rm -f "$patch_file" || cleanup_rc=$?
+    if [ "$has_head" -eq 1 ]; then
+      git -C "$repo_root" worktree remove --force "$tmp" || cleanup_rc=$?
+    else
+      rm -rf "$tmp" || cleanup_rc=$?
+    fi
+  }
+
+  copy_snapshot_path() {
+    local file="$1" src="$repo_root/$1" dest="$tmp/$1" mode target resolved
+    [ -e "$src" ] || [ -L "$src" ] || return 0
+    # Skip submodule gitlinks (mode 160000) so `cp -P` is never given a gitlink directory
+    mode=$(git -C "$repo_root" ls-files -s -- "$file" | awk 'NR==1 {print $1}')
+    [ "$mode" = "160000" ] && return 0
+    if [ -L "$src" ]; then
+      target=$(readlink "$src")
+      case "$target" in
+        /*) return 1 ;; # Reject absolute symlinks that could escape into the review tree
+      esac
+      resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$src") || return 1
+      case "$resolved" in
+        "$repo_root"|"$repo_root"/*) ;;
+        *) return 1 ;; # Reject relative symlinks escaping the snapshot root
+      esac
+    fi
+    mkdir -p "$(dirname "$dest")" && cp -P "$src" "$dest"
+  }
+
+  if [ "$has_head" -eq 1 ]; then
+    git -C "$repo_root" worktree add --detach "$tmp" HEAD || { rm -f "$patch_file"; rm -rf "$tmp"; return 1; }
+    if [ "$mode" = "index" ]; then
+      git -C "$repo_root" diff --binary --cached > "$patch_file" || { cleanup_snap; return 1; }
+    else
+      git -C "$repo_root" diff --binary HEAD > "$patch_file" || { cleanup_snap; return 1; }
+    fi
+    if [ -s "$patch_file" ] && ! git -C "$tmp" apply "$patch_file"; then
+      cleanup_snap; return 1
     fi
   else
-    if ! git -C "$repo_root" diff --binary HEAD > "$tmp/.review.patch"; then
-      rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
+    git -C "$tmp" init -q || { rm -f "$patch_file"; rm -rf "$tmp"; return 1; }
+    if [ "$mode" = "index" ]; then
+      git -C "$repo_root" diff --binary --cached > "$patch_file" || { cleanup_snap; return 1; }
+      if [ -s "$patch_file" ] && ! git -C "$tmp" apply "$patch_file"; then
+        cleanup_snap; return 1
+      fi
+    else
+      while IFS= read -r -d '' file; do
+        copy_snapshot_path "$file" || { cleanup_snap; return 1; }
+      done < <(git -C "$repo_root" ls-files -z)
     fi
   fi
-  if [ -s "$tmp/.review.patch" ] && ! git -C "$tmp" apply "$tmp/.review.patch"; then
-    rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
-  fi
-  rm -f "$tmp/.review.patch"
+
   if [ "$mode" = "working" ]; then
     while IFS= read -r -d '' file; do
-      dest_dir="$tmp/$(dirname "$file")"
-      if ! mkdir -p "$dest_dir" || ! cp "$repo_root/$file" "$tmp/$file"; then
-        git -C "$repo_root" worktree remove --force "$tmp"; return 1
-      fi
+      copy_snapshot_path "$file" || { cleanup_snap; return 1; }
     done < <(git -C "$repo_root" ls-files --others --exclude-standard -z)
   fi
-  if ! git -C "$tmp" add -fA; then
-    git -C "$repo_root" worktree remove --force "$tmp"; return 1
-  fi
-  local rc=0
+
+  git -C "$tmp" add -fA || { cleanup_snap; return 1; }
   (cd "$tmp" && pre-commit run --all-files) || rc=$?
-  git -C "$repo_root" worktree remove --force "$tmp"
-  return "$rc"
+  cleanup_snap
+  [ "$rc" -ne 0 ] && return "$rc"
+  return "$cleanup_rc"
 }
 idx_rc=0
 work_rc=0
@@ -103,16 +143,13 @@ alongside security patterns:
 - String-interpolated SQL, `eval()`/`exec()`, `allow_guest=True`, and secrets
 
 ```bash
-# Clone Frappe's official Semgrep rules into a fresh temp directory so repeated runs never scan stale rules
-rules_dir=$(mktemp -d)
-if ! git clone --depth 1 https://github.com/frappe/semgrep-rules.git "$rules_dir"; then
-  rm -rf "$rules_dir"
-  exit 1
-fi
-semgrep --config "$rules_dir/rules" .
-rc=$?
-rm -rf "$rules_dir"
-exit "$rc"
+# Clone Frappe's official Semgrep rules into a fresh temp directory in a subshell so the caller's shell is never exited
+(
+  rules_dir=$(mktemp -d)
+  trap 'rm -rf "$rules_dir"' EXIT
+  git clone --depth 1 https://github.com/frappe/semgrep-rules.git "$rules_dir" &&
+    semgrep --config "$rules_dir/rules" .
+)
 ```
 
 > **IMPORTANT FOR AI:** If `semgrep` is not installed in the local environment, DO NOT skip this scan. Pause the review and explicitly ask the user to install it (e.g., `pip install semgrep`) before proceeding.

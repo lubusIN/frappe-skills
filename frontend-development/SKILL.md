@@ -26,9 +26,9 @@ Build custom Frappe frontends with **Frappe UI** (Vue 3 + Tailwind CSS + Lucide 
 
 ## Core Contracts (Non-Negotiable)
 
-1. **Frappe UI first (Vue frontends):** For Vue 3 SPAs, always use `frappe-ui` components for interactive controls, forms, dialogs, badges, and lists, reserving raw HTML (`<div>`, `<section>`) for layout. In lightweight `www/` Jinja portals without a Vue mount, accessible native HTML controls (`<button>`, `<form>`, `<input>`) are expected.
+1. **Frappe UI first (Vue frontends):** For Vue 3 SPAs, always use `frappe-ui` components for interactive controls, forms, dialogs, badges, and lists, while allowing `router-link` for SPA navigation and semantic HTML elements where appropriate (reserving `<div>`/`<section>` for layout). In lightweight `www/` Jinja portals without a Vue mount, accessible native HTML controls (`<button>`, `<form>`, `<input>`) are expected.
 2. **Semantic tokens only:** Style surfaces, text, and borders with `bg-surface-*`, `text-ink-*`, and `border-outline-*` so dark mode (`[data-theme="dark"]`) works automatically. Never use raw `bg-gray-*`, `text-gray-*`, hardcoded hex values, or manual `dark:` surface overrides.
-3. **Lucide icons only:** Use `lucide-<name>` classes (`<span class="lucide-plus size-4" aria-hidden="true" />`), component icon props (`icon-left="lucide-plus"`), or `frappe-ui/vite` auto-imported `<Lucide* />` components. Never use emojis as icons.
+3. **Lucide icons only:** On `frappe-ui` `v1+`, use `lucide-<name>` classes (`<span class="lucide-plus size-4" aria-hidden="true" />`) or component icon props (`icon-left="lucide-plus"`). On `frappe-ui` `0.1.x` (`>= 0.1.261`), pass `<LucidePlus />` through a slot and add `lucideIcons: true` alongside `frappeProxy`, `jinjaBootData`, and `buildConfig.indexHtmlPath` in `frappeui({ ... })` (on `< 0.1.261` without `lucideIcons`, import Lucide Vue icons directly). Never use emojis as icons.
 4. **All 4 API states:** Every data-driven view must handle **loading**, **error** (`<ErrorMessage />`), **empty**, and **success** states explicitly.
 5. **No CSRF / URL hacks:** Use relative `/api/...` paths with Vite proxy + CSRF token handling — never hardcode host URLs or recommend `ignore_csrf`.
 
@@ -46,7 +46,7 @@ Verify `vite.config.js` (with `frappe-ui/vite` and `/api` + `/socket.io` proxy) 
 
 ### 2) Connect to Frappe APIs & DocTypes
 
-Use Frappe UI composables (`useCall`, `useList`, `useDoc`, `useNewDoc`) or match existing `createResource`/`createListResource` patterns if updating an older app. Enforce auth bootstrap (redirect `Guest` → `/login` on protected routes while keeping public SPA routes accessible) and handle `loading` / `error` / `empty` states.
+Use Frappe UI composables (`useCall`, `useList`, `useDoc`) or match existing `createResource`/`createListResource` patterns if updating an older app. Use `useNewDoc` only on `frappe-ui` `v1+`; on `frappe-ui` `0.1.x`, create documents with `createListResource().insert`. Enforce auth bootstrap (redirect `Guest` → `/login` on protected routes while keeping public SPA routes accessible) and handle `loading` / `error` / `empty` states.
 
 → Full API, proxy, CSRF & realtime guide: [references/data-composables.md](references/data-composables.md)
 

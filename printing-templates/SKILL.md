@@ -80,8 +80,8 @@ Create via awesomebar → "New Print Format":
     {% if doc.terms %}
     <div class="terms">
         <h4>{{ _("Terms & Conditions") }}</h4>
-        {# Register `sanitize_rich_html` via `jenv.methods` in `hooks.py` using a restrictive allowlist
-           (e.g. `bleach.clean` allowing safe formatting tags while excluding `<style>` and active tags)
+        {# Register `jinja = {"methods": ["my_app.utils.jinja.sanitize_rich_html"]}` in `hooks.py`
+           using a restrictive allowlist (e.g. `bleach.clean` excluding `<style>` and active tags)
            so permitted rich-text formatting renders safely without raw unescaped HTML. #}
         <div>{{ sanitize_rich_html(doc.terms) }}</div>
     </div>
