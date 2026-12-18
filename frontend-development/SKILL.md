@@ -46,7 +46,7 @@ Verify `vite.config.js` (with `frappe-ui/vite` and `/api` + `/socket.io` proxy) 
 
 ### 2) Connect to Frappe APIs & DocTypes
 
-Use Frappe UI composables (`useCall`, `useList`, `useDoc`) or match existing `createResource`/`createListResource` patterns if updating an older app. Use `useNewDoc` only on `frappe-ui` `v1+`; on `frappe-ui` `0.1.x`, create documents with `createListResource().insert`. Enforce auth bootstrap (redirect `Guest` → `/login` on protected routes while keeping public SPA routes accessible) and handle `loading` / `error` / `empty` states.
+Use Frappe UI composables (`useCall`, `useList`, `useDoc`) or match existing `createResource`/`createListResource` patterns if updating an older app. Use `useNewDoc` when the installed `frappe-ui` package exports it (for example, `0.1.261`). Otherwise, use `createListResource().insert` (for example, on `0.1.132`). Enforce auth bootstrap (redirect `Guest` → `/login` on protected routes while keeping public SPA routes accessible) and handle `loading` / `error` / `empty` states.
 
 → Full API, proxy, CSRF & realtime guide: [references/data-composables.md](references/data-composables.md)
 

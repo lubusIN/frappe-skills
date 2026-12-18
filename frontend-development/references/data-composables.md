@@ -58,7 +58,7 @@ const items = useList({
 ### `useDoc` & `useNewDoc` — Single Document & Creation
 
 ```javascript
-// Frappe UI v1+ (supports both useDoc and useNewDoc)
+// When frappe-ui exports useNewDoc (e.g. 0.1.261)
 import { useDoc, useNewDoc } from 'frappe-ui'
 
 const doc = useDoc({
@@ -81,7 +81,7 @@ newTodo.submit()
 ```
 
 ```javascript
-// Frappe UI 0.1.x (e.g. 0.1.132 — useDoc only; use createListResource().insert for creation)
+// When frappe-ui does not export useNewDoc (e.g. 0.1.132)
 import { createListResource, useDoc } from 'frappe-ui'
 
 const todos = createListResource({ doctype: 'ToDo' })

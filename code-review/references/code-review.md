@@ -209,15 +209,18 @@ leads to worker exhaustion and cascading failures.
 **N+1 queries** — loading a list of documents, then fetching a related
 record for each one in a loop. This is the single most common performance
 problem in Frappe applications. Batch related-record retrieval in a single
-query while **preserving authorization** — use `frappe.get_list` with
-query conditions that enforce **all** applicable custom permission rules (or add
+query while **preserving authorization**. Use `frappe.get_list` only with
+conditions or checks that preserve the original permission type and scope,
+including the same user and document constraints. For example, if the original
+check requires `read`, exclude records the user can only `select`. Enforce
+**all** applicable custom permission rules in query conditions (or add
 an explicit check, since `permission_query_conditions` alone does not enforce
 denials from custom `has_permission` hooks) plus a separate filter/check for
 shared `DocShare` records, rather than switching a permission-checked loop to
 `frappe.get_all`. Note that calling
 `frappe.has_permission(doctype, ptype, docname)` per result loads each named
-document and preserves N+1 DB loads; reserve per-record checks for custom
-rules that cannot be expressed or evaluated in batches.
+document and retains N+1 DB loads. Keep per-record checks whenever a batch
+cannot enforce the same authorization.
 
 **Repeated calculations** — the same value computed multiple times within
 a request. Cache intermediate results in a local variable or use

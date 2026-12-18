@@ -67,24 +67,63 @@ run_snapshot() {
   }
 
   copy_snapshot_path() {
-    local file="$1" src="$repo_root/$1" dest="$tmp/$1" mode target resolved
+    local file="$1" src="$repo_root/$1" dest="$tmp/$1" mode
     [ -e "$src" ] || [ -L "$src" ] || return 0
-    # Skip submodule gitlinks (mode 160000) so `cp -P` is never given a gitlink directory
-    mode=$(git -C "$repo_root" ls-files -s -- "$file" | awk 'NR==1 {print $1}')
+    # A gitlink records a commit, so never copy the submodule checkout.
+    mode=$(git -C "$repo_root" --literal-pathspecs ls-files -s -- "$file" | awk 'NR==1 {print $1}')
     [ "$mode" = "160000" ] && return 0
-    if [ -L "$src" ]; then
-      target=$(readlink "$src")
-      case "$target" in
-        /*) return 1 ;; # Reject absolute symlinks that could escape into the review tree
-      esac
-      resolved=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$src") || return 1
-      case "$resolved" in
-        "$repo_root"|"$repo_root"/*) ;;
-        *) return 1 ;; # Reject relative symlinks escaping the snapshot root
-      esac
-    fi
     mkdir -p "$(dirname "$dest")" && cp -P "$src" "$dest"
   }
+
+  isolate_snapshot_symlinks() {
+    python3 - "$repo_root" "$tmp" <<'PY'
+import os
+import sys
+
+source, snapshot = map(os.path.realpath, sys.argv[1:])
+
+def inside(path, root):
+    return path == root or path.startswith(root + os.sep)
+
+def fail(error):
+    raise error
+
+links = []
+for parent, dirs, files in os.walk(snapshot, onerror=fail):
+    if parent == snapshot and ".git" in dirs:
+        dirs.remove(".git")
+    for name in dirs + files:
+        path = os.path.join(parent, name)
+        if not os.path.islink(path):
+            continue
+        target = os.readlink(path)
+        if os.path.isabs(target):
+            if not inside(target, source):
+                # Accept alternate spellings of paths in the source checkout.
+                target = os.path.realpath(target)
+            if not inside(target, source):
+                sys.exit(f"Snapshot symlink escapes repository: {path}")
+            os.unlink(path)
+            os.symlink(snapshot + target[len(source):], path)
+        links.append(path)
+
+# Check chains after all absolute links have been rebased into the snapshot.
+for path in links:
+    if not inside(os.path.realpath(path), snapshot):
+        sys.exit(f"Snapshot symlink escapes repository: {path}")
+PY
+  }
+
+  restore_unborn_gitlinks() (
+    set -o pipefail
+    git -C "$repo_root" ls-files --stage -z |
+      while IFS= read -r -d '' entry; do
+        case "$entry" in
+          "160000 "*) printf '%s\0' "$entry" ;;
+        esac
+      done |
+      git -C "$tmp" update-index -z --index-info
+  )
 
   if [ "$has_head" -eq 1 ]; then
     git -C "$repo_root" worktree add --detach "$tmp" HEAD || { rm -f "$patch_file"; rm -rf "$tmp"; return 1; }
@@ -99,10 +138,8 @@ run_snapshot() {
   else
     git -C "$tmp" init -q || { rm -f "$patch_file"; rm -rf "$tmp"; return 1; }
     if [ "$mode" = "index" ]; then
-      git -C "$repo_root" diff --binary --cached > "$patch_file" || { cleanup_snap; return 1; }
-      if [ -s "$patch_file" ] && ! git -C "$tmp" apply "$patch_file"; then
-        cleanup_snap; return 1
-      fi
+      # Read staged files directly. Gitlinks create only empty directories here.
+      git -C "$repo_root" checkout-index --all --ignore-skip-worktree-bits --prefix="$tmp/" || { cleanup_snap; return 1; }
     else
       while IFS= read -r -d '' file; do
         copy_snapshot_path "$file" || { cleanup_snap; return 1; }
@@ -116,7 +153,11 @@ run_snapshot() {
     done < <(git -C "$repo_root" ls-files --others --exclude-standard -z)
   fi
 
+  isolate_snapshot_symlinks || { cleanup_snap; return 1; }
   git -C "$tmp" add -fA || { cleanup_snap; return 1; }
+  if [ "$has_head" -eq 0 ]; then
+    restore_unborn_gitlinks || { cleanup_snap; return 1; }
+  fi
   (cd "$tmp" && pre-commit run --all-files) || rc=$?
   cleanup_snap
   [ "$rc" -ne 0 ] && return "$rc"
@@ -156,14 +197,22 @@ alongside security patterns:
 
 ### pip-audit
 
-Scan Python dependencies in the **Bench virtual environment** (not whichever system/global Python happens to be active):
+Resolve the reviewed app's Python dependencies in an isolated environment using
+the Bench Python version. Export the requirements from the reviewed revision's
+`pyproject.toml` (or its legacy manifest), including applicable extras, markers
+and deployment constraints. Use a requirements file that represents that app,
+without freezing the shared Bench environment.
 
 ```bash
-# Run pip-audit from the Bench venv so it audits the app's resolved environment
-<bench>/env/bin/pip-audit
+# Set bench and app_requirements to the Bench root and exported requirements file.
+# Requirements mode resolves direct and transitive dependencies in isolation.
+"$bench/env/bin/pip-audit" --strict -r "$app_requirements"
 ```
 
-> **IMPORTANT FOR AI:** `pip-audit` scans the entire Bench virtual environment. Report vulnerabilities in packages reachable through the current app's dependency chain (including transitive dependencies, even if also present in the Bench environment), while **ignoring** unrelated global Frappe/Bench packages. Distinguish reporting a reachable vulnerability from recommending global Bench package upgrades.
+If you cannot fully export the manifest, resolve its dependencies, or audit all
+resolved packages (including any skipped packages), report that the app was
+**not fully audited** and say why. Report vulnerabilities in the app's dependency
+chain; a finding does not by itself justify a shared Bench package upgrade.
 
 ---
 

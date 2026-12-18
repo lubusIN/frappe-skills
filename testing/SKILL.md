@@ -64,7 +64,14 @@ for p in ('apps/frappe/pyproject.toml', 'apps/my_app/pyproject.toml'):
     path = pathlib.Path(p)
     if path.exists():
         deps = tomllib.loads(path.read_text()).get('tool', {}).get('bench', {}).get('dev-dependencies', {})
-        reqs.extend([f'{k}{v}' for k, v in deps.items()] if isinstance(deps, dict) else list(deps))
+        if isinstance(deps, dict):
+            for name, spec in deps.items():
+                spec = spec.strip()
+                if spec and not spec.startswith(('=', '!', '<', '>', '~', '@', ';', '[')):
+                    spec = '==' + spec
+                reqs.append(name + spec)
+        else:
+            reqs.extend(deps)
 subprocess.check_call(['uv', 'pip', 'install', '--python', 'env/bin/python', *reqs])
 "
 
