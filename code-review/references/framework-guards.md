@@ -17,7 +17,7 @@ silently skips it. Checking this prevents both false positives and missed leaks.
 | `doc.submit()` / `update_after_submit` | `submit` | Guarded unless `ignore_permissions=True` |
 | `doc.cancel()` | `cancel` | Guarded unless `ignore_permissions=True` |
 | `doc.delete()` / `frappe.delete_doc()` | `delete` | Guarded unless `ignore_permissions=True` |
-| `frappe.get_doc(dt, name, check_permission=True)` | `read` | Guarded only when `check_permission=True` |
+| `frappe.get_doc(dt, name, check_permission=True)` | `read` | Enforced on v16+; on v15 require explicit `doc.check_permission("read")` |
 | `get_mapped_doc(...)` | `read` (source) + `create` (target) | Guarded unless `ignore_permissions=True` |
 
 **What bypasses the document layer (real risk if unguarded):**
@@ -38,7 +38,7 @@ silently skips it. Checking this prevents both false positives and missed leaks.
 | `frappe.get_list(...)` | **Yes** | Enforces DocType & User Permissions |
 | `frappe.get_all(...)` / `frappe.db.get_all(...)` | **No** | Bypasses permissions by default |
 | `frappe.db.get_value()`, `get_values()`, `exists()`, `count()`, `sql()` | **No** | Raw DB layer — checks nothing |
-| `frappe.qb.get_query(...)` | **No** (by default) | `ignore_permissions=True` is the default; pass `ignore_permissions=False` to enforce (`select`/`read`) |
+| `frappe.qb.get_query(...)` | **No** (by default) | On v16+, `ignore_permissions=True` is default (pass `False` to enforce); on v15, `get_query` does not accept `ignore_permissions` — use `frappe.get_list()` |
 | `frappe.qb.DocType(...).run()` | **No** | Raw Query Builder — checks nothing |
 
 Switching from `frappe.db.sql` to `frappe.qb` fixes SQL injection, **not** authorization. Always verify whether user permissions are still enforced.
@@ -51,12 +51,12 @@ Switching from `frappe.db.sql` to `frappe.qb` fixes SQL injection, **not** autho
 - **DocType controller `@frappe.whitelist()` methods:** Reachable via `/api/method/run_doc_method` (which only checks **`read`** permission on the document) or `/api/v2/document/<doctype>/<name>/method/<method>` (`read` for GET, `write` for POST).
   - *Critical trap:* If a controller `@frappe.whitelist()` method writes using `db_set()` or `frappe.db.set_value()`, any role with `read` (even without `write`) can mutate data through `run_doc_method`.
 - **Background jobs (`frappe.enqueue("app.mod.fn")`):** Not HTTP-reachable unless `fn` also has `@frappe.whitelist()`.
-- **DocType permlevel 0 & `/api/resource/<DocType>` check:** Every DocType with `create`/`write`/`read` in its JSON `permissions` (or `Custom DocPerm`) is directly reachable via `/api/resource/<DocType>` and Desk. Authorisation checks placed only in `api/` or `services/` do **not** protect `/api/resource/<DocType>` — enforce them in the DocType controller (`validate`, `before_insert`, `has_permission`) or remove the DocPerm. Keep these Frappe DocType permission rules in mind:
+- **DocType permlevel 0 & `/api/resource/<DocType>` check:** Every DocType with `create`/`write`/`read`/`cancel`/`delete` in its JSON `permissions` (or `Custom DocPerm`) is directly reachable via `/api/resource/<DocType>` and Desk. Authorisation checks placed only in `api/` or `services/` do **not** protect `/api/resource/<DocType>` — enforce them across every applicable controller lifecycle hook (`before_insert`, `validate`, `before_update_after_submit`, `before_cancel`, `on_trash`, `has_permission`; `validate` alone does not protect submitted-doc updates, cancellation, or deletion) or restrict DocPerms. On Frappe v15/v16, `DocShare` may also grant read access despite a denying `has_permission` hook; enforce a separate restriction (e.g., raising `frappe.PermissionError` or blocking the share) when shared-document access must be prohibited. Keep these Frappe DocType permission rules in mind:
   - **Only permlevel 0** gates document access (permlevel > 0 is field-level only).
   - **Automatic roles** (`Guest`, `All`, `Desk User`, `Administrator`) are assigned by user type; if a DocType grants `read` at permlevel 0 to `All` or `Desk User`, every matching user can read it by design.
   - **Child tables (`istable: 1`)** have empty `permissions` arrays and inherit authorization from their parent DocType.
   - **Link/search queries** check `select`, not `read` — and `@validate_and_sanitize_search_inputs` only sanitizes `searchfield`, `start`, and `page_len` (it does **not** sanitize `filters` or check permissions).
-  - Before reporting a controller method as exposed, check the DocType JSON's `permissions` array; if only `System Manager` / `Administrator` has `read`, non-admins cannot reach it.
+  - Before reporting a controller method as exposed, check both the DocType JSON's `permissions` array and effective permissions / Document Shares (`DocShare`) — `run_doc_method` checks the resulting document permission, so an admin-only JSON table alone does not exclude shared non-admin access.
 
 ---
 
@@ -80,4 +80,4 @@ Before reporting any security candidate, confirm all three:
 
 1. **Reachable:** There is a real HTTP/portal/hook path from an untrusted actor to the sink.
 2. **Unguarded:** Neither the endpoint, a caller, nor the framework layer above/below enforces the required permission or validation.
-3. **Impactful:** The actor does not already hold that permission by default on the target DocType.
+3. **Impactful:** The actual effect exceeds the actor's authorized scope (e.g., reading unrelated tables via SQL injection or crossing tenant/user boundaries, even if the actor has `read` on the queried DocType).

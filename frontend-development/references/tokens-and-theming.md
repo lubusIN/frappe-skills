@@ -33,24 +33,62 @@ Ensure `tailwind.config.js` loads the Frappe UI preset and scans `frappe-ui`
 components so semantic tokens and component styles compile cleanly:
 
 ```javascript
+// frappe-ui >= 0.1.261 (0.1.x — derive package root from resolved Tailwind entry parent directory so symlinks without `frappe-ui` in the path work)
+import path from 'node:path'
+import { createRequire } from 'node:module'
 import frappeUIPreset from 'frappe-ui/tailwind'
+
+const require = createRequire(import.meta.url)
+const tailwindEntry = require.resolve('frappe-ui/tailwind')
+const frappeUIPath = path.resolve(path.dirname(tailwindEntry), '..')
 
 export default {
   presets: [frappeUIPreset],
   content: [
     './index.html',
     './src/**/*.{vue,js,ts,jsx,tsx}',
-    './node_modules/frappe-ui/src/components/**/*.{vue,js,ts,jsx,tsx}',
+    `${frappeUIPath}/src/**/*.{vue,js,ts,jsx,tsx}`,
   ],
 }
 ```
 
-*(For older `frappe-ui` versions using CommonJS, `require('frappe-ui/src/utils/tailwind.config')` provides the same preset.)*
+```javascript
+// frappe-ui < 0.1.261 (ESM fallback when `frappe-ui/tailwind` export is absent)
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const presetPath = require.resolve('frappe-ui/src/utils/tailwind.config')
+const frappeUIPath = path.resolve(path.dirname(presetPath), '../..')
+
+export default {
+  presets: [require(presetPath)],
+  content: [
+    './index.html',
+    './src/**/*.{vue,js,ts,jsx,tsx}',
+    `${frappeUIPath}/src/**/*.{vue,js,ts,jsx,tsx}`,
+  ],
+}
+```
+
+```javascript
+// frappe-ui v1+ (spreads exported content paths including experimental/SpriteIcons)
+import frappeUIPreset, { content as frappeUIContent } from 'frappe-ui/tailwind'
+
+export default {
+  presets: [frappeUIPreset],
+  content: [
+    './index.html',
+    './src/**/*.{vue,js,ts,jsx,tsx}',
+    ...frappeUIContent,
+  ],
+}
+```
 
 ---
 
 ## 4. Layout & Typography Tokens
 
 - **Spacing:** Use Flexbox/Grid + `gap-*` and `p-*` (`gap-2`, `gap-3`, `gap-4`, `p-4`, `p-6`) rather than ad-hoc margins between siblings.
-- **Typography scale:** Use standard Tailwind/Frappe UI sizes (`text-xs` 12px only for dense metadata/labels, `text-sm` 13–14px for UI body/controls, `text-base` 16px+ for headings) with `font-medium` / `font-semibold` for hierarchy.
+- **Typography scale:** Use the active `frappe-ui` preset scale (`text-xs` 12px for dense metadata/labels, `text-sm` 13–14px for UI body/controls; note that in the `0.1.261` preset `text-base` is `14px`, so use `text-lg` / `text-xl` for `16px+` headings on `0.1.261`) with `font-medium` / `font-semibold` for hierarchy.
 - **Radius:** Stick to consistent radii (`rounded`, `rounded-md`, `rounded-lg`) matching `frappe-ui` controls.

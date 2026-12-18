@@ -25,7 +25,7 @@ your current review stage.
 - [ ] frappe-ui components used for standard interface elements
 - [ ] Repeated UI patterns extracted into shared components
 - [ ] Semantic tokens used instead of hardcoded values
-- [ ] No plain HTML for interactive elements
+- [ ] No inaccessible interactive elements (such as clickable `<div>`s instead of `<Button>` or accessible native `<button>`s)
 - [ ] No deeply nested DOM structures
 - [ ] No inline styling in templates
 
@@ -57,10 +57,10 @@ your current review stage.
 ### Security
 - [ ] Every `@frappe.whitelist()` endpoint enforces auth, roles, and record permissions (no IDOR)
 - [ ] `/api/resource/<DocType>` cannot bypass `services/` auth (checks live in controller hooks or DocPerms restricted)
-- [ ] No `frappe.get_all()` / `db.get_value()` data leaks in whitelisted APIs (use `get_list` or `has_permission`)
+- [ ] No `frappe.get_all()` / `db.get_value()` data leaks in whitelisted APIs (use `get_list` + `permission_query_conditions`, plus explicit query filters / custom-rule checks when denying shared docs, since `DocShare` can bypass `has_permission` hooks)
 - [ ] `ignore_permissions=True` / `ignore_mandatory=True` guarded by server-side authorization
 - [ ] `allow_guest=True`, `www/` routes, and `login_as()` flows validated, 2FA-safe, rate-limited, and leak-free
-- [ ] State-changing `@frappe.whitelist()` endpoints enforce `POST` (`methods=["POST"]`); no CSRF bypasses
+- [ ] State-changing `@frappe.whitelist()` endpoints enforce `POST` (`methods=["POST"]`, plus in-method HTTP check on v15 controller methods); no CSRF bypasses
 - [ ] Webhooks verify HMAC with `hmac.compare_digest`; outbound HTTP blocks SSRF (private/link-local IPs)
 - [ ] `File` attachments validate source ownership and `is_private` (no `attached_to_*` hijacking)
 - [ ] No `Custom DocPerm` / installer grants on sensitive core DocTypes (`Email Template`, `Email Account`, `Property Setter`)

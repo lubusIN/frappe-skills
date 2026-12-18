@@ -26,7 +26,7 @@ Build custom Frappe frontends with **Frappe UI** (Vue 3 + Tailwind CSS + Lucide 
 
 ## Core Contracts (Non-Negotiable)
 
-1. **Frappe UI first:** Always use `frappe-ui` components for interactive controls, forms, dialogs, badges, and lists. Reserve raw HTML (`<div>`, `<section>`) for layout only.
+1. **Frappe UI first (Vue frontends):** For Vue 3 SPAs, always use `frappe-ui` components for interactive controls, forms, dialogs, badges, and lists, reserving raw HTML (`<div>`, `<section>`) for layout. In lightweight `www/` Jinja portals without a Vue mount, accessible native HTML controls (`<button>`, `<form>`, `<input>`) are expected.
 2. **Semantic tokens only:** Style surfaces, text, and borders with `bg-surface-*`, `text-ink-*`, and `border-outline-*` so dark mode (`[data-theme="dark"]`) works automatically. Never use raw `bg-gray-*`, `text-gray-*`, hardcoded hex values, or manual `dark:` surface overrides.
 3. **Lucide icons only:** Use `lucide-<name>` classes (`<span class="lucide-plus size-4" aria-hidden="true" />`), component icon props (`icon-left="lucide-plus"`), or `frappe-ui/vite` auto-imported `<Lucide* />` components. Never use emojis as icons.
 4. **All 4 API states:** Every data-driven view must handle **loading**, **error** (`<ErrorMessage />`), **empty**, and **success** states explicitly.
@@ -46,7 +46,7 @@ Verify `vite.config.js` (with `frappe-ui/vite` and `/api` + `/socket.io` proxy) 
 
 ### 2) Connect to Frappe APIs & DocTypes
 
-Use Frappe UI composables (`useCall`, `useList`, `useDoc`, `useNewDoc`, `useDoctype`) or match existing `createResource`/`createListResource` patterns if updating an older app. Enforce auth bootstrap (`Guest` → `/login` redirect) and handle `loading` / `error` / `empty` states.
+Use Frappe UI composables (`useCall`, `useList`, `useDoc`, `useNewDoc`) or match existing `createResource`/`createListResource` patterns if updating an older app. Enforce auth bootstrap (redirect `Guest` → `/login` on protected routes while keeping public SPA routes accessible) and handle `loading` / `error` / `empty` states.
 
 → Full API, proxy, CSRF & realtime guide: [references/data-composables.md](references/data-composables.md)
 
@@ -63,8 +63,8 @@ Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `D
 
 ### 4) Build & serve (or create `www/` portal pages)
 
-- SPA: `cd frontend && yarn build` (outputs assets served by Frappe).
-- Portal (`www/`): enforce session checks, `no_cache = 1`, and `frappe.get_list()` — see [references/portal-development.md](references/portal-development.md).
+- SPA: configure the starter's production HTML output destination (`buildConfig.indexHtmlPath: '../my_app/www/my_app.html'` on `0.1.x`, or `frontendRoute` on `v1+` in `vite.config.js`), Vue Router `base` (`/my_app/`), and matching `website_route_rules` in `hooks.py` (`{"from_route": "/my_app/<path:app_path>", "to_route": "my_app"}`) so direct requests and refreshes on nested routes resolve to `my_app.html` (do not leave output under `my_app/apps` or use `/frontend` unless `/frontend` is your route), then run `cd frontend && yarn build`.
+- Portal (`www/`): require `Guest` rejection on protected pages, explicit public-record filters and minimal public fields on public pages (even when using `frappe.get_list()`), and `no_cache = 1` whenever page output varies by user — see [references/portal-development.md](references/portal-development.md).
 
 ## Verification
 
@@ -72,7 +72,7 @@ Follow exact prop, slot, and `v-model` contracts for `Button`, `FormControl`, `D
 - [ ] All interactive elements use `frappe-ui` components and `lucide-*` icons
 - [ ] All colors use `bg-surface-*`, `text-ink-*`, `border-outline-*` (tested in both light and dark themes)
 - [ ] Loading, error, empty, and success states are all handled
-- [ ] Auth redirect (`Guest` → `/login`) and CSRF work via proxy without hardcoded URLs
+- [ ] Auth redirect (`Guest` → `/login` on protected routes, public routes accessible) and CSRF work via proxy without hardcoded URLs
 
 ## Escalation
 

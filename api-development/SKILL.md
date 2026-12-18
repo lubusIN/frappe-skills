@@ -116,7 +116,7 @@ Automatic via cookies.
 
 - **Specify `methods=[...]`:** Use `@frappe.whitelist(methods=["POST"])` for state-changing endpoints (GET requests do not commit and skip CSRF checks).
 - **Annotate scalar parameters:** Frappe 15+ validates type hints via Pydantic and rejects dict/list filter-injection payloads with HTTP 417. Still validate explicitly with `isinstance()` if `from __future__ import annotations` is active or when accepting `dict`/`list` inputs.
-- **Use permissioned reads:** Prefer `frappe.get_list()` or `frappe.qb.get_query(..., ignore_permissions=False)` — `frappe.get_all()`, `frappe.db.get_value()`, and default `get_query()` bypass user permissions.
+- **Use permissioned reads:** Prefer `frappe.get_list()` (works on v15 and v16; on v16+ `frappe.qb.get_query(..., ignore_permissions=False)` is also supported) — `frappe.get_all()`, `frappe.db.get_value()`, and default `get_query()` bypass user permissions. Because list queries do **not** invoke `has_permission` hooks, add an equivalent list filter or explicit custom-rule check whenever document access depends on `has_permission` hooks not covered by `permission_query_conditions`, and also when custom rules must deny shared records (even if a matching `permission_query_conditions` hook exists).
 - **Controller `@frappe.whitelist()` trap:** `run_doc_method` only checks `read` permission. If a whitelisted controller method writes via `db_set()` or `db.set_value()`, check `write` permission explicitly.
 
 ```python

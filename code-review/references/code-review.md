@@ -124,12 +124,19 @@ refutation rules, consult [security-playbook.md](security-playbook.md) and
   permissions, and input type validation.
 - **IDOR (Insecure Direct Object Reference):** If an endpoint accepts a
   `docname`, `name`, `user`, or parent reference, verify that it explicitly
-  checks `frappe.has_permission(doctype, ptype, docname)` or record ownership
-  before reading or mutating data.
+  checks `frappe.has_permission(doctype, ptype, docname)` (do not treat
+  `doc.owner == frappe.session.user` alone as sufficient unless an explicit
+  policy grants ownership-based access) before reading or mutating data.
 - **Permission-bypassing ORM calls:** `frappe.get_all()`, `frappe.db.get_all()`,
   and `frappe.db.get_value()` **ignore user permissions by default**. Never
   return their results from a whitelisted API without explicit permission
   checks or `frappe.get_list()` (which enforces DocType/User Permissions).
+  Note that `frappe.get_list()` alone does **not** invoke per-document
+  `has_permission` hooks, and `permission_query_conditions` does not restrict
+  shared documents (v15/v16). Moreover, `DocShare` can grant access despite a
+  denying `has_permission` hook — when a custom rule must deny access to shared
+  records, add an explicit query filter or custom-rule check rather than relying
+  on `frappe.has_permission(...)` alone.
 - **`ignore_permissions=True` and `ignore_mandatory=True`:** Flag any call
   reachable from a user-facing endpoint or form action unless the server has
   already verified the caller's authorization for that specific operation.
@@ -147,7 +154,8 @@ refutation rules, consult [security-playbook.md](security-playbook.md) and
   controllers, verify:
   - Explicit role/session checks on authenticated portal pages (`frappe.session.user == "Guest"` redirect or throw)
   - Strict input validation (`isinstance()` checks, schema/allowlist validation)
-  - Rate limiting (`@frappe.rate_limit(...)`) or webhook signature verification
+  - Webhook signature verification (HMAC with `hmac.compare_digest`) as authentication, independent of rate limiting
+  - Rate limiting (`@frappe.rate_limiter.rate_limit(...)`) as a separate abuse-prevention control
   - Zero leakage of PII, internal IDs, or stack traces
 
 ### Secrets and sensitive data
@@ -200,8 +208,11 @@ leads to worker exhaustion and cascading failures.
 
 **N+1 queries** — loading a list of documents, then fetching a related
 record for each one in a loop. This is the single most common performance
-problem in Frappe applications. Fetch all related data in a single query
-using joins or `frappe.get_all` with appropriate fields.
+problem in Frappe applications. Batch related-record retrieval in a single
+query while **preserving authorization** — use a permission-aware batch query
+(`frappe.get_list` with `permission_query_conditions` and explicit
+`has_permission` / custom rule checks when needed) rather than switching a
+permission-checked loop to `frappe.get_all`.
 
 **Repeated calculations** — the same value computed multiple times within
 a request. Cache intermediate results in a local variable or use
@@ -276,9 +287,10 @@ DocType hook (`validate`, `on_update`, `on_submit`) without
 database rows before the request transaction commits.
 
 **Site-wide cache & proxy hazards** — never call `frappe.cache().flushall()`
-(it wipes Redis across every site on the bench; use `flushdb()` or scoped key
-deletion), and never reassign `frappe.db = ...` proxy objects directly (use
-`frappe.local.db` if rebinding).
+or `flushdb()` for site-scoped clearing (sites share a Redis DB with key
+prefixes; use `frappe.clear_cache()` or scoped key deletion instead), and never
+reassign `frappe.db = ...` proxy objects directly (use `frappe.local.db` if
+rebinding).
 
 ### Preferred approaches
 
@@ -432,10 +444,14 @@ database is the last line of defence against invalid data.
 
 ### Preferred patterns
 
-- `frappe.get_single_value()` / `frappe.db.set_single_value()` for reading
-  and writing Singles (Settings doctypes). These are optimised and cached.
-- `frappe.qb` for constructing queries — type-safe, database-agnostic,
-  and immune to SQL injection.
+- `frappe.db.get_single_value()` (v15/v16) / `frappe.get_single_value()` (v16+)
+  for optimised, cached reads of Singles; use `frappe.get_single(...).save()` for
+  normal settings updates so validation and hooks run (reserve
+  `frappe.db.set_single_value()` for deliberate lifecycle bypasses).
+- `frappe.qb` for constructing queries — type-safe and database-agnostic, but
+  **not automatically immune to SQL injection**: execute queries using
+  parameterized values and inspect any raw `CustomSQL` / `LiteralValue` terms
+  (never pass a raw unparameterized query string to `frappe.db.sql(query)`).
 - Parameterised queries (`%s` placeholders) when raw SQL is unavoidable.
 
 ### Patterns to avoid

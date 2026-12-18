@@ -1,8 +1,8 @@
 # Stage 1 — Audit
 
 A fast surface scan to catch hygiene problems, structural debt, and frontend
-inconsistencies before committing to a deep review. If an audit surfaces
-critical issues, resolve them before proceeding to Stage 2.
+inconsistencies before committing to a deep review. Report any critical issues
+surfaced here and continue the requested review; keep remediation as a separate step.
 
 ---
 
@@ -105,8 +105,8 @@ When the project uses Tailwind CSS, audit for discipline in utility usage.
 Theme compatibility is a first-class concern, not an afterthought.
 
 - **Semantic colour tokens** — all colours should reference semantic tokens
-  (e.g. `text-gray-900 dark:text-gray-100` or CSS custom properties) rather
-  than fixed hex values. Hard-coded colours break under theme changes.
+  (e.g. `text-ink-gray-9`, `bg-surface-white`) rather than fixed hex values or
+  raw Tailwind grays. Hard-coded colours break under theme changes.
 - **Focus states** — interactive elements must have visible focus indicators
   in both light and dark themes. Test keyboard navigation.
 - **Hover states** — hover effects should maintain sufficient contrast against

@@ -23,33 +23,41 @@ Quickly analyze a Frappe project to determine its type, installed apps, version,
 
 ### 0) Identify project structure
 
-Check for these patterns:
+Check for these patterns in order (check `bench.toml` in the current and ancestor directories and run `pilot dev info` first so multi-app Pilot benches and linked checkouts are not misclassified as standalone):
 
 | Pattern | Project Type |
 |---------|--------------|
-| `apps/` + `sites/` + `Procfile` | Bench installation |
-| `bench.toml` (with `pilot` CLI) | Pilot-managed bench |
-| `pyproject.toml` with `frappe` (no `sites/`) | Standalone app checkout |
+| `bench.toml` (in current or parent directory) or `pilot dev info` reports a linked bench | Pilot-managed bench / linked checkout |
+| `apps/` + `sites/` (`Procfile` optional) | Bench installation (`bench init --no-procfile` omits `Procfile`) |
+| `pyproject.toml` or `setup.py` with `frappe` (no `sites/`, not Pilot-linked) | Standalone app checkout (modern or legacy) |
 | `doctype/` directory | Inside an app module |
+
+*(To initialize a Pilot-managed workspace from a standalone app checkout, run `pilot dev setup --frappe-branch <branch>` for your app's target Frappe version, then `pilot dev start`. For a brand-new multi-app Pilot bench, run `pilot new <name> --frappe-branch <branch>`, `pilot -b <name> init`, `pilot -b <name> get-app <repo>`, `pilot -b <name> new-site <site> --apps <app>`, and `pilot -b <name> start`.)*
 
 ### 1) Detect installed apps
 
 ```bash
-# Inside Bench/FM shell
+# Inside Bench shell
 bench --site <site> list-apps
 
-# Or check apps directory
+# Inside Pilot-managed bench or linked checkout (no local apps/ required)
+pilot dev info
+pilot frappe --site <site> list-apps
+
+# Or check apps directory in a standard bench
 ls apps/
 ```
 
 ### 2) Check Frappe version
 
 ```bash
-# Inside Bench/FM shell
+# Bench CLI
 bench version
-
-# Or check from Python
 bench --site <site> console
+>>> frappe.__version__
+
+# Pilot CLI (including linked checkouts)
+pilot frappe --site <site> console
 >>> frappe.__version__
 ```
 
@@ -62,13 +70,14 @@ bench --site <site> console
 | `.pre-commit-config.yaml` | Pre-commit + Ruff / Semgrep hooks |
 | `playwright.config.*` / `cypress/` | E2E & UI state testing |
 | `.github/workflows/` | CI configured |
-| `frontend/package.json` | Vue 3 / Frappe UI / Vite build |
+| `package.json` / `frontend/package.json` | JS / Vite / Frappe UI build tooling |
 
 ### 4) Check development mode
 
 ```bash
-# Check site config
+# Check site config (Bench CLI or Pilot CLI)
 bench --site <site> console
+# or: pilot frappe --site <site> console
 >>> frappe.conf.developer_mode
 ```
 
@@ -83,7 +92,7 @@ bench --site <site> console
 ## Failure modes / debugging
 
 - **No site found**: May be inside an app directory, navigate to bench root
-- **bench command not found**: Activate the bench venv (`env/bin/bench`) or use `pilot frappe --site <site> ...` if using Pilot
+- **bench command not found**: Locate or install the separately installed `frappe-bench` CLI and add its executable to `PATH` (activating an app's virtualenv does not provide `bench`), or use `pilot frappe --site <site> ...` if using Pilot
 - **Permission errors**: Check if running as correct user
 
 ## Escalation

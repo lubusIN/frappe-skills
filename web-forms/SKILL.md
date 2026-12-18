@@ -78,18 +78,37 @@ def get_context(context):
         fields=["name", "label"],
         order_by="label asc"
     )
+```
 
-def validate(doc):
-    """Custom validation before the document is saved.
-    Always enforce required checks, rate limits, and sanitization server-side —
-    client-side JS validation can be bypassed on public/guest forms."""
-    if not doc.email:
-        frappe.throw("Email address is required")
+**DocType controller (`support_ticket.py`):**
 
-    # Prevent duplicate submissions
-    existing = frappe.db.exists("Support Ticket", {"email": doc.email, "status": "Open"})
-    if existing:
-        frappe.throw("You already have an open ticket. Please wait for a response.")
+```python
+import frappe
+from frappe.model.document import Document
+
+# Target DocType controller (for an app-owned, non-submittable standard DocType such as
+# `support_ticket.py`; for custom DocTypes, register a `doc_events` `"validate"` handler
+# `def validate_support_ticket(doc, method=None):` in `hooks.py` that calls shared logic):
+# Frappe v15/v16 Web Form submission does not invoke a module-level validate(doc)
+# in the web_form .py file — always enforce server-side checks in the target DocType's lifecycle.
+# Before enforcing uniqueness on existing sites, run a migration patch that backfills
+# `active_open_email` for existing Open Support Tickets and resolves any duplicate open rows.
+class SupportTicket(Document):
+    def validate(self):
+        if not self.email:
+            frappe.throw("Email address is required")
+
+        # Normalize Select status before comparing (Frappe v15/v16 normalizes Select after validate).
+        # Declare `active_open_email` as a nullable, unique Data field (`fieldtype: "Data"`, `unique: 1`).
+        # (If the DocType is submittable, also sync/validate `active_open_email` in `before_update_after_submit`.)
+        normalized_status = frappe.utils.cstr(self.status).strip()
+        self.active_open_email = self.email if normalized_status == "Open" else None
+
+# At the public submission boundary (override/wrap `frappe.website.doctype.web_form.web_form.accept`
+# for this form, or submit the Web Form through a custom whitelisted endpoint):
+# If ticket existence is private, catch `frappe.UniqueValidationError` (only when `active_open_email`
+# triggered it) and `frappe.DuplicateEntryError` and return the exact same success response body as a
+# newly created ticket — do not swallow unrelated unique-validation errors or other exceptions.
 ```
 
 ### 5) Add client-side customization

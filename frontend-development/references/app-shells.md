@@ -22,7 +22,8 @@ HRMS), updated to use **Frappe UI semantic tokens** (`bg-surface-*`,
 ```vue
 <template>
   <div class="flex h-screen bg-surface-white text-ink-gray-9">
-    <aside class="w-56 shrink-0 border-r border-outline-gray-1 bg-surface-gray-1 flex flex-col">
+    <!-- Desktop sidebar (below `lg`, use a mobile navigation drawer — see mobile-patterns.md) -->
+    <aside class="hidden lg:flex w-56 shrink-0 border-r border-outline-gray-1 bg-surface-gray-1 flex-col">
       <div class="px-3 py-3 border-b border-outline-gray-1 flex items-center justify-between">
         <span class="text-sm font-semibold text-ink-gray-9">My App</span>
       </div>
@@ -42,9 +43,13 @@ HRMS), updated to use **Frappe UI semantic tokens** (`bg-surface-*`,
     </aside>
 
     <main class="flex-1 flex flex-col min-w-0 bg-surface-white">
-      <header class="h-12 px-5 border-b border-outline-gray-1 flex items-center justify-between gap-4">
-        <Breadcrumbs :items="breadcrumbs" />
-        <div class="flex items-center gap-2">
+      <!-- Example uses Frappe UI v1+ `icon="lucide-*"` props; on 0.1.x render `<LucideMenu />` / `<LucidePlus />` inside slots -->
+      <header class="h-12 px-4 lg:px-5 border-b border-outline-gray-1 flex items-center justify-between gap-2 lg:gap-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <Button variant="ghost" icon="lucide-menu" aria-label="Open navigation" class="lg:hidden min-w-11 min-h-11" @click="openDrawer" />
+          <Breadcrumbs :items="breadcrumbs" class="truncate" />
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
           <Button variant="solid" icon-left="lucide-plus" @click="openCreate">
             New Record
           </Button>
@@ -52,10 +57,11 @@ HRMS), updated to use **Frappe UI semantic tokens** (`bg-surface-*`,
       </header>
 
       <div class="flex-1 flex min-h-0">
-        <section :class="selectedDoc ? 'w-1/2 border-r border-outline-gray-1' : 'w-full'" class="overflow-y-auto p-5">
+        <!-- Show one panel at a time below `lg` (supports 320px viewports); split side-by-side at `lg:` -->
+        <section :class="selectedDoc ? 'hidden lg:block lg:w-1/2 lg:border-r lg:border-outline-gray-1' : 'w-full'" class="overflow-y-auto p-4 lg:p-5">
           <slot name="list" />
         </section>
-        <section v-if="selectedDoc" class="w-1/2 overflow-y-auto p-5 bg-surface-gray-1">
+        <section v-if="selectedDoc" class="fixed inset-0 lg:static lg:inset-auto z-40 lg:z-auto w-full lg:w-1/2 overflow-y-auto p-4 lg:p-5 bg-surface-gray-1">
           <slot name="detail" />
         </section>
       </div>

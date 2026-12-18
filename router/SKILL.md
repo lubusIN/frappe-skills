@@ -18,7 +18,7 @@ Route to the appropriate Frappe skill based on your task.
 
 | Task | Skill |
 |------|-------|
-| Understand project structure, versions, apps | → `project-triage` |
+| Understand project structure, versions, apps, or Pilot bench setup | → `project-triage` |
 | Scaffold new app, hooks, architecture, background jobs | → `app-development` |
 | Create/modify DocTypes, fields, controllers | → `doctype-development` |
 | Build REST/RPC APIs, webhooks, integrations | → `api-development` |

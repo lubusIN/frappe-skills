@@ -1,8 +1,8 @@
 # Stage 3 — Strict Validation
 
 Automated checks and tooling-driven validation. This stage is **not part of the
-default review workflow** — run it only when explicitly requested or when the
-change touches infrastructure, dependencies, or cross-version compatibility.
+default review workflow** — run it **only when explicitly requested** (even when
+a change touches infrastructure, dependencies, or cross-version compatibility).
 
 ---
 
@@ -14,15 +14,13 @@ Run Ruff for both linting and formatting. It replaces flake8, isort, pycodestyle
 and black in a single tool.
 
 ```bash
-# Lint with auto-fix
-ruff check --fix .
-
-# Format
-ruff format .
-
-# Check without modifying (CI mode)
+# Check without modifying the working tree (review / CI mode)
 ruff check .
 ruff format --check .
+
+# Only run auto-fix/format when the user explicitly asks to apply fixes
+# ruff check --fix .
+# ruff format .
 ```
 
 Ensure the project's `pyproject.toml` has a `[tool.ruff]` section with
@@ -45,10 +43,50 @@ Verify that `.pre-commit-config.yaml` exists and includes hooks for:
 - YAML/JSON validation
 - Merge conflict markers
 
-Run the full suite:
+Run the full suite in a disposable worktree (or pass non-mutating check flags) so hooks do not modify the review tree:
 
 ```bash
-pre-commit run --all-files
+# Run in disposable worktrees to validate both the staged index snapshot and final working-tree snapshot
+repo_root=$(git rev-parse --show-toplevel)
+run_snapshot() {
+  local mode="$1"
+  local tmp
+  tmp=$(mktemp -d)
+  git -C "$repo_root" worktree add --detach "$tmp" HEAD || { rm -rf "$tmp"; return 1; }
+  if [ "$mode" = "index" ]; then
+    if ! git -C "$repo_root" diff --binary --cached > "$tmp/.review.patch"; then
+      rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
+    fi
+  else
+    if ! git -C "$repo_root" diff --binary HEAD > "$tmp/.review.patch"; then
+      rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
+    fi
+  fi
+  if [ -s "$tmp/.review.patch" ] && ! git -C "$tmp" apply "$tmp/.review.patch"; then
+    rm -f "$tmp/.review.patch"; git -C "$repo_root" worktree remove --force "$tmp"; return 1
+  fi
+  rm -f "$tmp/.review.patch"
+  if [ "$mode" = "working" ]; then
+    while IFS= read -r -d '' file; do
+      dest_dir="$tmp/$(dirname "$file")"
+      if ! mkdir -p "$dest_dir" || ! cp "$repo_root/$file" "$tmp/$file"; then
+        git -C "$repo_root" worktree remove --force "$tmp"; return 1
+      fi
+    done < <(git -C "$repo_root" ls-files --others --exclude-standard -z)
+  fi
+  if ! git -C "$tmp" add -fA; then
+    git -C "$repo_root" worktree remove --force "$tmp"; return 1
+  fi
+  local rc=0
+  (cd "$tmp" && pre-commit run --all-files) || rc=$?
+  git -C "$repo_root" worktree remove --force "$tmp"
+  return "$rc"
+}
+idx_rc=0
+work_rc=0
+run_snapshot index || idx_rc=$?
+run_snapshot working || work_rc=$?
+[ "$idx_rc" -eq 0 ] && [ "$work_rc" -eq 0 ]
 ```
 
 ### Semgrep (Frappe Rules + Security)
@@ -58,31 +96,37 @@ generic `--config auto` alone, so framework-specific footguns are caught
 alongside security patterns:
 
 - Missing `enqueue_after_commit=True` when enqueuing jobs from document hooks
-- Site-wide `frappe.cache().flushall()` instead of `flushdb()`
+- Site-wide `frappe.cache().flushall()` or `flushdb()` — catch **both** via a local Semgrep rule or explicit review check, and do **not** follow upstream `frappe/semgrep-rules` suggestions to replace `flushall()` with `flushdb()` (sites share a Redis DB with key prefixes; use `frappe.clear_cache()` or scoped key deletion)
 - Direct proxy overrides (`frappe.db = ...` instead of `frappe.local.db`)
 - `frappe.db.get_value()` on Single DocTypes instead of `get_single_value()`
 - Inline `frappe.utils.debounce(...)(...)` calls in JavaScript
 - String-interpolated SQL, `eval()`/`exec()`, `allow_guest=True`, and secrets
 
 ```bash
-# Clone Frappe's official Semgrep rules (if not already cached)
-git clone --depth 1 https://github.com/frappe/semgrep-rules.git /tmp/frappe-semgrep-rules
-
-# Run against the app
-semgrep --config /tmp/frappe-semgrep-rules/rules .
+# Clone Frappe's official Semgrep rules into a fresh temp directory so repeated runs never scan stale rules
+rules_dir=$(mktemp -d)
+if ! git clone --depth 1 https://github.com/frappe/semgrep-rules.git "$rules_dir"; then
+  rm -rf "$rules_dir"
+  exit 1
+fi
+semgrep --config "$rules_dir/rules" .
+rc=$?
+rm -rf "$rules_dir"
+exit "$rc"
 ```
 
 > **IMPORTANT FOR AI:** If `semgrep` is not installed in the local environment, DO NOT skip this scan. Pause the review and explicitly ask the user to install it (e.g., `pip install semgrep`) before proceeding.
 
 ### pip-audit
 
-Scan Python dependencies for known vulnerabilities:
+Scan Python dependencies in the **Bench virtual environment** (not whichever system/global Python happens to be active):
 
 ```bash
-pip-audit
+# Run pip-audit from the Bench venv so it audits the app's resolved environment
+<bench>/env/bin/pip-audit
 ```
 
-> **IMPORTANT FOR AI:** `pip-audit` scans the entire Bench virtual environment. You must **IGNORE** any vulnerabilities found in global Frappe dependencies (like `cryptography`, `aiohttp`, etc.). **Do not** recommend upgrading packages in the Bench environment. Only flag vulnerabilities if they belong to dependencies explicitly defined in the current app's `pyproject.toml` or `requirements.txt`.
+> **IMPORTANT FOR AI:** `pip-audit` scans the entire Bench virtual environment. Report vulnerabilities in packages reachable through the current app's dependency chain (including transitive dependencies, even if also present in the Bench environment), while **ignoring** unrelated global Frappe/Bench packages. Distinguish reporting a reachable vulnerability from recommending global Bench package upgrades.
 
 ---
 
@@ -166,8 +210,12 @@ configs change so GitHub Actions do not fail after merge:
 
 - `pyproject.toml` is the single source of truth for all Python
   dependencies and build configuration
-- Legacy `requirements.txt` and `setup.py` files should not exist — flag
-  them for removal if present
+- Legacy `requirements.txt` files should not exist — inspect CI and deployment
+  workflows for consumers that install from `requirements.txt` and require
+  migrating them to `pyproject.toml` before flagging `requirements.txt` for
+  removal. If a legacy `setup.py` exists, inspect it for custom `setuptools`
+  configuration and require an equivalent migration into `pyproject.toml`
+  before flagging `setup.py` for removal
 - `required_apps` in `hooks.py` should not list `frappe` — it is the
   core runtime and always implicitly available. Frappe version constraints
   belong in `pyproject.toml` under `[tool.bench.frappe-dependencies]`
@@ -184,8 +232,10 @@ Run the full test suite and verify results before approving.
 
 ### Unit tests
 
+First verify you are targeting a **disposable test site** (never production or shared dev — see [testing/SKILL.md](../../testing/SKILL.md) for dedicated test-site setup):
+
 ```bash
-bench --site <site> run-tests --app <app>
+bench --site <test-site> run-tests --app <app>
 ```
 
 All unit tests must pass. Newly failing tests indicate a regression.
@@ -193,11 +243,24 @@ All unit tests must pass. Newly failing tests indicate a regression.
 ### Integration tests
 
 ```bash
-bench --site <site> run-tests --app <app> --module <app>.tests
+# Run a specific test module (e.g., <app>.tests.test_api) or rely on --app <app> above
+bench --site <site> run-tests --app <app> --module <app>.tests.test_api
 ```
 
 Integration tests verify cross-document and cross-module behaviour.
 Failures here often indicate broken assumptions about data state.
+
+### Frontend & other configured suites
+
+Run any configured frontend, linter, or E2E test suites alongside Bench tests before approving:
+
+```bash
+# Frontend unit / component tests (run in a subshell so Playwright stays at repo root)
+(cd frontend && yarn test)
+
+# E2E / Playwright tests (if configured at repo root)
+npx playwright test
+```
 
 ### Regression tests
 

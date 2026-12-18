@@ -120,8 +120,10 @@ Set in DocType → Permissions tab:
 - User permissions for row-level filtering
 
 **Critical Frappe permission rules:**
-- **Never rely solely on `services/` or `api/` checks:** If a DocType grants `create`/`write`/`read` DocPerms to non-admin roles, callers can hit `/api/resource/<DocType>` directly. Enforce authorization in `before_insert` / `validate` / `has_permission` or restrict DocPerms.
-- **`has_permission` hooks must return `True` or `False`:** Frappe treats `None` as a denial — always return `True` explicitly for users the hook does not restrict.
+- **Never rely solely on `services/` or `api/` checks:** If a DocType grants `create`/`write`/`read`/`cancel`/`delete` DocPerms to non-admin roles, callers can hit `/api/resource/<DocType>` directly. Enforce write/cancel/delete authorization in `before_insert` / `validate` / `before_update_after_submit` / `before_cancel` / `on_trash`, and enforce read access with document-level `has_permission` (`validate`/`before_insert` do **not** protect reads through `/api/resource`) plus `permission_query_conditions` for list filtering — or restrict DocPerms. Note that on Frappe v15 and v16, `DocShare` may grant read access despite a denying `has_permission` hook; add a separate restriction (e.g., raising `frappe.PermissionError` or preventing the share) if shared-document access must be prohibited.
+- **`has_permission` hook return semantics (v15 vs. v16):**
+  - On **Frappe v15**, returning `None` defers to the next hook, whereas returning `True` stops evaluation and can skip a later denial — return `None` to defer, or `False` to deny.
+  - On **Frappe v16**, return an explicit `True` or `False` (any falsey value denies access).
 - **Background jobs from hooks:** Pass `enqueue_after_commit=True` when calling `frappe.enqueue()` inside `validate`, `on_update`, or `on_submit`.
 
 ### 7) Add workflow (if needed)
